@@ -166,6 +166,7 @@ keybinds clear-defaults=true {
         bind "d" { Detach; }
         bind "|" { NewPane "right"; SwitchToMode "locked"; }
         bind "-" { NewPane "down"; SwitchToMode "locked"; }
+        bind "=" { NewPane "stacked"; SwitchToMode "locked"; }
         bind "c" { NewTab; SwitchToMode "locked"; }
         bind "Ctrl k" { Resize "Increase up"; SwitchToMode "locked"; }
         bind "Ctrl j" { Resize "Increase down"; SwitchToMode "locked"; }
@@ -207,7 +208,7 @@ keybinds clear-defaults=true {
         bind "Alt ]" { NextSwapLayout; }
         bind "Alt f" { ToggleFloatingPanes; }
         bind "Alt h" { GoToPreviousTab; }
-        bind "Alt i" { MoveTab "left"; }
+        bind "Alt Shift h" { MoveTab "Left"; }
         bind "Alt j" {
             LaunchOrFocusPlugin "session-manager" {
                 floating true
@@ -237,9 +238,11 @@ keybinds clear-defaults=true {
         bind "Alt 9" { GoToTab 9; }
     }
     shared_except "locked" "renametab" "renamepane" {
-        bind "Ctrl a" { SwitchToMode "tmux"; }
         bind "Ctrl g" { SwitchToMode "locked"; }
         bind "Ctrl q" { Quit; }
+    }
+    shared_except "tmux" "locked" {
+        bind "Ctrl a" { SwitchToMode "tmux"; }
     }
     shared_except "locked" "entersearch" {
         bind "enter" { SwitchToMode "locked"; }

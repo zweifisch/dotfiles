@@ -119,6 +119,8 @@
   "j" 'ibuffer-forward-line
   "k" 'ibuffer-backward-line)
 
+(setq evil-disable-insert-state-bindings t)
+
 ;; Don't wait for any other keys after escape is pressed.
 (setq evil-esc-delay 0)
 
@@ -194,6 +196,7 @@ then it takes a second \\[keyboard-quit] to abort the minibuffer."
   "G" 'ag-project
   "o" 'zf/open-in-tmux
   "O" 'zf/open-project-in-tmux
+  "e" 'shpool-list
   ;; "e" 'eshell-here
   ;; "e" 'switch-to-shell-in-project
 
@@ -1744,3 +1747,47 @@ If the line contains a JSON object/array substring, use that; otherwise use the 
     (set-syntax-table st)))
 
 ;; (add-hook 'elixir-mode-hook #'feng/elixir-fix-ampersand-syntax)
+
+(defun zf/markdown-region-to-org (beg end)
+  "Convert the region from Markdown to Org using Pandoc."
+  (interactive "*r")
+  (unless (executable-find "pandoc")
+    (user-error "Pandoc is not on Emacs's exec-path"))
+  (let ((output (generate-new-buffer " *markdown-to-org*"))
+        (stderr (make-temp-file "markdown-to-org-")))
+    (unwind-protect
+        (let ((status (call-process-region
+                       beg end "pandoc" nil (list output stderr) nil
+                       "--from=markdown" "--to=org" "--wrap=none")))
+          (unless (eql status 0)
+            (let ((details (with-temp-buffer
+                             (insert-file-contents stderr)
+                             (buffer-string))))
+              (user-error "Pandoc failed (%s): %s" status details)))
+          (atomic-change-group
+            (delete-region beg end)
+            (goto-char beg)
+            (insert-buffer-substring output)))
+      (kill-buffer output)
+      (delete-file stderr))))
+
+
+
+(use-package vterm
+    :ensure t
+    :config
+    (keymap-unset vterm-mode-map "C-a" t))
+
+;; brew install cmake libtool libvterm
+
+(setq vterm-enable-manipulate-selection-data-by-osc52 t)
+
+
+(dolist (range '((#x2722 . #x273D)   ; ✢ ✳ ✶ ✻ ✽ spinner
+                 (#x23BF . #x23BF)   ; ⎿
+                 (#x23FA . #x23FA))) ; ⏺
+  (set-fontset-font t range "Menlo"))
+
+(add-to-list 'face-font-rescale-alist '("Arial Unicode MS" . 0.85))
+
+(require 'shpool)
