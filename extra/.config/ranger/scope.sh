@@ -68,6 +68,17 @@ case "$extension" in
 esac
 
 case "$mimetype" in
+    application/json|text/json)
+        if command -v jq >/dev/null 2>&1 && command -v bat >/dev/null 2>&1; then
+            jq . "$path" 2>/dev/null | bat --language json --style=plain --color=always
+            exit 5
+        elif command -v jq >/dev/null 2>&1; then
+            jq . "$path" 2>/dev/null | head -n "$maxln"
+            exit 5
+        else
+            cat "$path" | head -n "$maxln"
+            exit 2
+        fi;;
     # Syntax highlight for text files:
     text/* | */xml)
         try highlight --out-format=ansi "$path" && { dump | trim; exit 5; } || exit 2;;

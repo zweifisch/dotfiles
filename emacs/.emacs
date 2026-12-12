@@ -110,7 +110,9 @@
 (use-package evil-leader :ensure t)
 (use-package evil-god-state :ensure t)
 
-(evil-mode)
+(evil-leader/set-leader "|")
+(global-evil-leader-mode 1)
+(evil-mode 1)
 
 (setq-default evil-symbol-word-search t)
 
@@ -118,8 +120,6 @@
 (evil-define-key 'normal ibuffer-mode
   "j" 'ibuffer-forward-line
   "k" 'ibuffer-backward-line)
-
-(setq evil-disable-insert-state-bindings t)
 
 ;; Don't wait for any other keys after escape is pressed.
 (setq evil-esc-delay 0)
@@ -217,8 +217,6 @@ then it takes a second \\[keyboard-quit] to abort the minibuffer."
   ;; "D" 'bing-dict-at-point
   )
 
-(global-evil-leader-mode)
-(evil-leader/set-leader "|")
 (evil-define-key 'normal global-map
   "gj" 'avy-goto-word-or-subword-1
   "," 'evil-execute-in-god-state)
@@ -317,7 +315,7 @@ then it takes a second \\[keyboard-quit] to abort the minibuffer."
 
 (use-package helm-rg :ensure t)
 
-(use-package rg :ensure t)
+(use-package rg :ensure t :defer t)
 
 (use-package ag :ensure t)
 
@@ -352,6 +350,7 @@ then it takes a second \\[keyboard-quit] to abort the minibuffer."
 (setq-default truncate-lines t)
 
 (use-package exec-path-from-shell :ensure t)
+;; (add-to-list 'exec-path-from-shell-variables "GOPATH")
 (exec-path-from-shell-initialize)
 
 ; sql
@@ -380,6 +379,7 @@ then it takes a second \\[keyboard-quit] to abort the minibuffer."
 
 (use-package cider
   :ensure t
+  :defer t
   :config (progn
             (evil-define-key 'normal cider-mode-map
               "gd" 'cider-find-var
@@ -449,6 +449,7 @@ then it takes a second \\[keyboard-quit] to abort the minibuffer."
 ; magit
 (use-package magit
   :ensure t
+  :defer t
   :config
   (progn
     (setq magit-push-always-verify nil)
@@ -670,7 +671,7 @@ then it takes a second \\[keyboard-quit] to abort the minibuffer."
 
 ; (use-package list-processes+ :ensure t)
 
-(use-package elnode :ensure t)
+(use-package elnode :ensure t :defer t)
 
 ;; (use-package symon :ensure t)
 ;; (symon-mode)
@@ -725,7 +726,7 @@ then it takes a second \\[keyboard-quit] to abort the minibuffer."
 
 ;; (use-package haxe-mode :ensure t)
 
-(use-package tuareg :ensure t)
+(use-package tuareg :ensure t :defer t)
 
 ; (use-package clojure-cheatsheet :ensure t)
 
@@ -733,7 +734,7 @@ then it takes a second \\[keyboard-quit] to abort the minibuffer."
 
 (use-package helm-orgcard :ensure t)
 
-(use-package circe :ensure t)
+(use-package circe :ensure t :defer t)
 
 ;; (use-package swiper :ensure t)
 ;; (setq swiper-completion-method 'helm)
@@ -899,8 +900,6 @@ then it takes a second \\[keyboard-quit] to abort the minibuffer."
 
 (use-package go-eldoc :ensure t)
 (use-package company-go :ensure t)
-(exec-path-from-shell-copy-env "GOPATH")
-
 ;; go install golang.org/x/tools/gopls@latest
 (add-hook 'go-mode-hook #'lsp-deferred)
 (add-hook 'go-mode-hook #'yas-minor-mode)
@@ -1309,7 +1308,7 @@ path."
 
 (use-package focus :ensure t)
 
-(use-package racket-mode :ensure t)
+(use-package racket-mode :ensure t :defer t)
 
 (use-package feature-mode :ensure t)
 
@@ -1331,7 +1330,27 @@ path."
 
 (put 'narrow-to-region 'disabled nil)
 
-; (use-package vterm :ensure t)
+;; brew install cmake libtool libvterm
+(use-package vterm
+    :ensure t
+    :config
+    (keymap-unset vterm-mode-map "C-a" t)
+    (evil-define-key 'insert vterm-mode-map
+      (kbd "C-a") (lookup-key global-map (kbd "C-a"))
+      (kbd "C-u") #'vterm--self-insert
+      (kbd "C-d") #'vterm--self-insert
+      (kbd "C-z") #'vterm--self-insert))
+
+(setq vterm-enable-manipulate-selection-data-by-osc52 t)
+
+(dolist (range '((#x2722 . #x273D)   ; ✢ ✳ ✶ ✻ ✽ spinner
+                 (#x23BF . #x23BF)   ; ⎿
+                 (#x23FA . #x23FA))) ; ⏺
+  (set-fontset-font t range "Menlo"))
+
+(add-to-list 'face-font-rescale-alist '("Arial Unicode MS" . 0.85))
+
+(require 'shpool)
 
 (use-package deft
   :ensure t
@@ -1770,24 +1789,3 @@ If the line contains a JSON object/array substring, use that; otherwise use the 
             (insert-buffer-substring output)))
       (kill-buffer output)
       (delete-file stderr))))
-
-
-
-(use-package vterm
-    :ensure t
-    :config
-    (keymap-unset vterm-mode-map "C-a" t))
-
-;; brew install cmake libtool libvterm
-
-(setq vterm-enable-manipulate-selection-data-by-osc52 t)
-
-
-(dolist (range '((#x2722 . #x273D)   ; ✢ ✳ ✶ ✻ ✽ spinner
-                 (#x23BF . #x23BF)   ; ⎿
-                 (#x23FA . #x23FA))) ; ⏺
-  (set-fontset-font t range "Menlo"))
-
-(add-to-list 'face-font-rescale-alist '("Arial Unicode MS" . 0.85))
-
-(require 'shpool)

@@ -49,9 +49,11 @@
 ;;; Code:
 
 (require 'cl-lib)
+(require 'project)
 (require 'tabulated-list)
 
 (defvar vterm-shell)
+(defvar vterm-buffer-name-string)
 (defvar eat-buffer-name)
 (declare-function vterm "ext:vterm" (&optional arg))
 (declare-function eat "ext:eat" (&optional program arg))
@@ -117,34 +119,83 @@ REQUIRE-MATCH is passed to `completing-read'."
      nil require-match)))
 
 (defun shpool--attach-command (name)
-  "Return the shell command that attaches to session NAME."
-  (mapconcat #'shell-quote-argument
-             (append (list shpool-program "attach")
-                     (and shpool-attach-force '("-f"))
-                     (list name))
-             " "))
+  "Attach to NAME, starting new shells in the local project root."
+  (let ((dir (unless (file-remote-p default-directory)
+               (or (and (fboundp 'projectile-project-root)
+                        (projectile-project-root))
+                   (when-let ((project (project-current)))
+                     (project-root project))
+                   default-directory))))
+    (mapconcat #'shell-quote-argument
+               (append (list shpool-program "attach")
+                       (and shpool-attach-force '("-f"))
+                       (and dir (list "--dir" (expand-file-name dir)))
+                       (list name))
+               " ")))
 
-(defun shpool--open-terminal (bufname command)
-  "Run COMMAND in a new terminal buffer named BUFNAME."
+(defvar-local shpool--session-name nil
+  "Daemon session attached to this vterm buffer.")
+
+(defvar-local shpool--title nil
+  "Last terminal title reported by an attached shpool shell.")
+
+(defun shpool--record-title (title)
+  "Save TITLE for the session list without renaming the terminal buffer."
+  (when (local-variable-p 'shpool--title)
+    (setq shpool--title
+          (string-trim (replace-regexp-in-string "[[:cntrl:]]+" " " title)))))
+
+;; vterm no longer runs vterm-set-title-functions.
+(with-eval-after-load 'vterm
+  (advice-add 'vterm--set-title :before #'shpool--record-title))
+
+(defun shpool--open-terminal (name command)
+  "Run COMMAND in a new terminal buffer for session NAME."
   (pcase shpool-terminal-backend
     ('vterm
      (require 'vterm)
-     (let ((vterm-shell command))
-       (vterm bufname)))
+     (let ((vterm-shell command)
+           (vterm-buffer-name-string nil))
+       (vterm (shpool--buffer-name name)))
+     (setq-local vterm-buffer-name-string nil
+                 shpool--session-name name
+                 shpool--title "")
+     (current-buffer))
     ('eat
      (require 'eat)
-     (let ((eat-buffer-name bufname))
+     (let ((eat-buffer-name (shpool--buffer-name name)))
        (eat command t)))
     (other (user-error "Unknown `shpool-terminal-backend': %S" other))))
 
 ;;;###autoload
 (defun shpool (name)
-  "Switch to shpool session NAME, attaching or creating it as needed."
+  "Switch to session NAME or create it in the current project root.
+Outside a local project, use the current local directory."
   (interactive (list (shpool--read-name "Shell: ")))
   (let ((bufname (shpool--buffer-name name)))
     (if (get-buffer bufname)
         (pop-to-buffer bufname)
-      (shpool--open-terminal bufname (shpool--attach-command name)))))
+      (shpool--open-terminal name (shpool--attach-command name)))))
+
+;;;###autoload
+(defun shpool-reset ()
+  "Replace the current shpool vterm buffer and reattach to its session.
+The shell keeps running, but the old buffer's scrollback is discarded."
+  (interactive)
+  (unless (and (derived-mode-p 'vterm-mode) shpool--session-name)
+    (user-error "This is not a shpool vterm buffer"))
+  (let* ((name shpool--session-name)
+         (directory default-directory)
+         (command (shpool--attach-command name))
+         (shpool-terminal-backend 'vterm))
+    (unless (assoc name (shpool--parse))
+      (user-error "Cannot find live shpool session %s" name))
+    (let ((kill-buffer-query-functions
+           (remq 'process-kill-buffer-query-function kill-buffer-query-functions)))
+      (unless (kill-buffer (current-buffer))
+        (user-error "Could not close the shpool buffer")))
+    (let ((default-directory directory))
+      (shpool--open-terminal name command))))
 
 ;;;###autoload
 (defun shpool-kill (name)
@@ -164,6 +215,9 @@ REQUIRE-MATCH is passed to `completing-read'."
 
 ;;;; Session list buffer
 
+(defvar shpool--list-buffer nil
+  "Shared session list buffer, even if renamed.")
+
 (defvar-local shpool-list-filter nil
   "Regexp limiting which sessions `shpool-list' shows, or nil for all.")
 
@@ -178,7 +232,8 @@ REQUIRE-MATCH is passed to `completing-read'."
   "Major mode listing live shpool sessions.
 \\{shpool-list-mode-map}"
   (setq tabulated-list-format
-        [("Name" 24 t) ("Status" 14 t) ("Started" 28 t) ("Buffer" 0 nil)])
+        [("Name" 20 t) ("Title" 32 t) ("Status" 14 t)
+         ("Started" 28 t) ("Buffer" 0 nil)])
   (setq tabulated-list-sort-key '("Name"))
   (add-hook 'tabulated-list-revert-hook #'shpool-list--refresh nil t)
   (tabulated-list-init-header))
@@ -188,23 +243,28 @@ REQUIRE-MATCH is passed to `completing-read'."
   (setq tabulated-list-entries
         (cl-loop for (name started status) in (shpool--parse)
                  for buf = (get-buffer (shpool--buffer-name name))
+                 for title = (or (and buf (buffer-local-value 'shpool--title buf)) "")
                  when (or (null shpool-list-filter)
                           (string-match-p shpool-list-filter
-                                          (concat name " " status)))
-                 collect (list name (vector name status started
+                                          (concat name " " title " " status)))
+                 collect (list name (vector name title status started
                                             (if buf (buffer-name buf) ""))))))
 
 ;;;###autoload
 (defun shpool-list ()
-  "List shpool sessions.
+  "Refresh and show the shared shpool session list.
 RET attach, / filter, k kill, c new, g refresh, q quit."
   (interactive)
-  (let ((buf (get-buffer-create "*shpool*")))
-    (with-current-buffer buf
+  (unless (buffer-live-p shpool--list-buffer)
+    (setq shpool--list-buffer (get-buffer-create "*shpool*")))
+  (let ((directory default-directory))
+    (with-current-buffer shpool--list-buffer
       (unless (derived-mode-p 'shpool-list-mode)
         (shpool-list-mode))
+      (setq default-directory directory)
       (revert-buffer))
-    (pop-to-buffer-same-window buf)))
+    (pop-to-buffer shpool--list-buffer
+                   '(display-buffer-reuse-window display-buffer-same-window))))
 
 (defun shpool-list-attach ()
   "Attach to the session on the current line."

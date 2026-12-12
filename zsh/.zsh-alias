@@ -89,17 +89,6 @@ if [ -e /bin/systemctl ]; then
     alias restart='sudo systemctl restart'
 fi
 
-# Automatically background processes (no output to terminal etc)
-alias z='echo $RANDOM > /dev/null; zz'
-zz() {
-    echo $*
-    $* &> "/tmp/z-$1-$RANDOM" &!
-}
-
-for i in mupdf zathura; do
-    alias "$i=z $i"
-done
-
 GRC=`which grc`
 if [ $? = 0 ]; then
     alias colourify="$GRC -es --colour=auto"
