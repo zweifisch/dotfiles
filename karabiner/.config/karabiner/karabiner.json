@@ -1,78 +1,138 @@
 {
-  "global": {
-    "check_for_updates_on_startup": true,
-    "show_in_menu_bar": true,
-    "show_profile_name_in_menu_bar": false
-  },
   "profiles": [
     {
       "complex_modifications": {
         "parameters": {
-          "basic.simultaneous_threshold_milliseconds": 50,
-          "basic.to_delayed_action_delay_milliseconds": 500,
-          "basic.to_if_alone_timeout_milliseconds": 250,
-          "basic.to_if_held_down_threshold_milliseconds": 500
+          "basic.to_if_alone_timeout_milliseconds": 250
         },
         "rules": [
           {
             "manipulators": [
               {
-                "description": "option -> gui",
                 "conditions": [
-                  {"type": "device_if", "identifiers": [{"vendor_id": 1452}, {"vendor_id": 1155}, {"vendor_id": 2131}]}
+                  {
+                    "identifiers": [
+                      {
+                        "is_built_in_keyboard": true
+                      },
+                      {
+                        "vendor_id": 13364
+                      },
+                      {
+                        "vendor_id": 1155
+                      }
+                    ],
+                    "type": "device_if"
+                  }
                 ],
+                "description": "option -> gui",
                 "from": {
-                  "key_code": "left_option"
+                  "key_code": "left_option",
+                  "modifiers": {
+                    "optional": [
+                      "any"
+                    ]
+                  }
                 },
-                "to": [{
-                  "key_code": "left_gui"
-                }],
+                "to": [
+                  {
+                    "key_code": "left_gui"
+                  }
+                ],
                 "type": "basic"
               },
               {
+                "conditions": [
+                  {
+                    "identifiers": [
+                      {
+                        "is_built_in_keyboard": true
+                      },
+                      {
+                        "vendor_id": 13364
+                      },
+                      {
+                        "vendor_id": 1155
+                      }
+                    ],
+                    "type": "device_if"
+                  }
+                ],
                 "description": "gui -> option",
-                "conditions": [
-                  {"type": "device_if", "identifiers": [{"vendor_id": 1452}, {"vendor_id": 1155}, {"vendor_id": 2131}]}
-                ],
                 "from": {
-                  "key_code": "left_gui"
+                  "key_code": "left_gui",
+                  "modifiers": {
+                    "optional": [
+                      "any"
+                    ]
+                  }
                 },
-                "to": [{
-                  "key_code": "left_option"
-                }],
+                "to": [
+                  {
+                    "key_code": "left_option"
+                  }
+                ],
                 "type": "basic"
               },
               {
-                "description": "option -> gui",
                 "conditions": [
-                  {"type": "device_if", "identifiers": [{"vendor_id": 1133}]}
+                  {
+                    "identifiers": [
+                      {
+                        "vendor_id": 1133
+                      }
+                    ],
+                    "type": "device_if"
+                  }
                 ],
+                "description": "option -> gui",
                 "from": {
                   "key_code": "left_alt"
                 },
-                "to": [{
-                  "key_code": "left_gui"
-                }],
+                "to": [
+                  {
+                    "key_code": "left_gui"
+                  }
+                ],
                 "type": "basic"
               },
               {
-                "description": "gui -> option",
                 "conditions": [
-                  {"type": "device_if", "identifiers": [{"vendor_id": 1133}]}
+                  {
+                    "identifiers": [
+                      {
+                        "vendor_id": 1133
+                      }
+                    ],
+                    "type": "device_if"
+                  }
                 ],
+                "description": "gui -> option",
                 "from": {
                   "key_code": "left_gui"
                 },
-                "to": [{
-                  "key_code": "left_alt"
-                }],
+                "to": [
+                  {
+                    "key_code": "left_alt"
+                  }
+                ],
                 "type": "basic"
               },
               {
+                "conditions": [
+                  {
+                    "identifiers": [
+                      {
+                        "vendor_id": 2131
+                      },
+                      {
+                        "vendor_id": 1155
+                      }
+                    ],
+                    "type": "device_if"
+                  }
+                ],
                 "description": "hhkb fix backspace",
-                "conditions": [
-                  {"type": "device_if", "identifiers": [{"vendor_id": 2131}, {"vendor_id": 1155}]}
-                ],
                 "from": {
                   "key_code": "grave_accent_and_tilde",
                   "modifiers": {
@@ -81,29 +141,47 @@
                     ]
                   }
                 },
-                "to": [{
-                  "key_code": "delete_or_backspace"
-                }],
+                "to": [
+                  {
+                    "key_code": "delete_or_backspace"
+                  }
+                ],
                 "type": "basic"
               },
               {
-                "description": "hhkb fix backslash",
                 "conditions": [
-                  {"type": "device_if", "identifiers": [{"vendor_id": 2131}]}
+                  {
+                    "identifiers": [
+                      {
+                        "vendor_id": 2131
+                      }
+                    ],
+                    "type": "device_if"
+                  }
                 ],
+                "description": "hhkb fix backslash",
                 "from": {
                   "key_code": "delete_or_backspace"
                 },
-                "to": [{
-                  "key_code": "backslash"
-                }],
+                "to": [
+                  {
+                    "key_code": "backslash"
+                  }
+                ],
                 "type": "basic"
               },
               {
-                "description": "hhkb fix backslash",
                 "conditions": [
-                  {"type": "device_if", "identifiers": [{"vendor_id": 2131}]}
+                  {
+                    "identifiers": [
+                      {
+                        "vendor_id": 2131
+                      }
+                    ],
+                    "type": "device_if"
+                  }
                 ],
+                "description": "hhkb fix backslash",
                 "from": {
                   "key_code": "delete_or_backspace",
                   "modifiers": {
@@ -112,30 +190,56 @@
                     ]
                   }
                 },
-                "to": [{
-                  "key_code": "backslash",
-                  "modifiers": ["left_shift"]
-                }],
+                "to": [
+                  {
+                    "key_code": "backslash",
+                    "modifiers": [
+                      "left_shift"
+                    ]
+                  }
+                ],
                 "type": "basic"
               },
               {
-                "description": "hhkb fix tilde",
                 "conditions": [
-                  {"type": "device_if", "identifiers": [{"vendor_id": 2131}, {"vendor_id": 1155}]}
+                  {
+                    "identifiers": [
+                      {
+                        "vendor_id": 2131
+                      },
+                      {
+                        "vendor_id": 1155
+                      }
+                    ],
+                    "type": "device_if"
+                  }
                 ],
+                "description": "hhkb fix tilde",
                 "from": {
                   "key_code": "escape"
                 },
-                "to": [{
-                  "key_code": "grave_accent_and_tilde"
-                }],
+                "to": [
+                  {
+                    "key_code": "grave_accent_and_tilde"
+                  }
+                ],
                 "type": "basic"
               },
               {
-                "description": "hhkb fix grave",
                 "conditions": [
-                  {"type": "device_if", "identifiers": [{"vendor_id": 2131}, {"vendor_id": 1155}]}
+                  {
+                    "identifiers": [
+                      {
+                        "vendor_id": 2131
+                      },
+                      {
+                        "vendor_id": 1155
+                      }
+                    ],
+                    "type": "device_if"
+                  }
                 ],
+                "description": "hhkb fix grave",
                 "from": {
                   "key_code": "escape",
                   "modifiers": {
@@ -144,10 +248,14 @@
                     ]
                   }
                 },
-                "to": [{
-                  "key_code": "grave_accent_and_tilde",
-                  "modifiers": ["left_shift"]
-                }],
+                "to": [
+                  {
+                    "key_code": "grave_accent_and_tilde",
+                    "modifiers": [
+                      "left_shift"
+                    ]
+                  }
+                ],
                 "type": "basic"
               },
               {
@@ -169,7 +277,20 @@
               },
               {
                 "conditions": [
-                  {"type": "device_if", "identifiers": [{"vendor_id": 2131}, {"vendor_id": 1133}, {"vendor_id": 13364}]}
+                  {
+                    "identifiers": [
+                      {
+                        "vendor_id": 2131
+                      },
+                      {
+                        "vendor_id": 1133
+                      },
+                      {
+                        "vendor_id": 13364
+                      }
+                    ],
+                    "type": "device_if"
+                  }
                 ],
                 "description": "Change control to escape when used alone",
                 "from": {
@@ -188,7 +309,6 @@
                 "type": "basic"
               },
               {
-                "type": "basic",
                 "from": {
                   "key_code": "caps_lock",
                   "modifiers": {
@@ -201,109 +321,158 @@
                   {
                     "key_code": "left_gui"
                   }
-                ]
+                ],
+                "type": "basic"
               }
             ]
           }
         ]
       },
-      "devices": [],
+      "devices": [
+        {
+          "identifiers": {
+            "is_keyboard": true,
+            "is_pointing_device": true,
+            "product_id": 480,
+            "vendor_id": 13364
+          },
+          "ignore": false
+        },
+        {
+          "identifiers": {
+            "is_keyboard": true,
+            "product_id": 480,
+            "vendor_id": 13364
+          },
+          "ignore": false
+        },
+        {
+          "identifiers": {
+            "is_keyboard": true
+          },
+          "ignore": false
+        }
+      ],
       "fn_function_keys": [
         {
           "from": {
             "key_code": "f1"
           },
-          "to": {
-            "key_code": "display_brightness_decrement"
-          }
+          "to": [
+            {
+              "key_code": "display_brightness_decrement"
+            }
+          ]
         },
         {
           "from": {
             "key_code": "f2"
           },
-          "to": {
-            "key_code": "display_brightness_increment"
-          }
+          "to": [
+            {
+              "key_code": "display_brightness_increment"
+            }
+          ]
         },
         {
           "from": {
             "key_code": "f3"
           },
-          "to": {
-            "key_code": "mission_control"
-          }
+          "to": [
+            {
+              "key_code": "mission_control"
+            }
+          ]
         },
         {
           "from": {
             "key_code": "f4"
           },
-          "to": {
-            "key_code": "launchpad"
-          }
+          "to": [
+            {
+              "key_code": "launchpad"
+            }
+          ]
         },
         {
           "from": {
             "key_code": "f5"
           },
-          "to": {
-            "key_code": "illumination_decrement"
-          }
+          "to": [
+            {
+              "key_code": "illumination_decrement"
+            }
+          ]
         },
         {
           "from": {
             "key_code": "f6"
           },
-          "to": {
-            "key_code": "illumination_increment"
-          }
+          "to": [
+            {
+              "key_code": "illumination_increment"
+            }
+          ]
         },
         {
           "from": {
             "key_code": "f7"
           },
-          "to": {
-            "key_code": "rewind"
-          }
+          "to": [
+            {
+              "key_code": "rewind"
+            }
+          ]
         },
         {
           "from": {
             "key_code": "f8"
           },
-          "to": {
-            "key_code": "play_or_pause"
-          }
+          "to": [
+            {
+              "key_code": "play_or_pause"
+            }
+          ]
         },
         {
           "from": {
             "key_code": "f9"
           },
-          "to": {
-            "key_code": "fastforward"
-          }
+          "to": [
+            {
+              "key_code": "fastforward"
+            }
+          ]
         },
         {
           "from": {
             "key_code": "f10"
           },
-          "to": {
-            "key_code": "mute"
-          }
+          "to": [
+            {
+              "key_code": "mute"
+            }
+          ]
         },
         {
           "from": {
             "key_code": "f11"
           },
-          "to": {
-            "key_code": "volume_decrement"
-          }
+          "to": [
+            {
+              "key_code": "volume_decrement"
+            }
+          ]
         },
         {
           "from": {
             "key_code": "f12"
           },
-          "to": {
-            "key_code": "volume_increment"
-          }
+          "to": [
+            {
+              "key_code": "volume_increment"
+            }
+          ]
         }
       ],
       "name": "default",
@@ -311,7 +480,8 @@
       "virtual_hid_keyboard": {
         "caps_lock_delay_milliseconds": 0,
         "country_code": 0,
-        "keyboard_type": "ansi"
+        "keyboard_type": "ansi",
+        "keyboard_type_v2": "ansi"
       }
     }
   ]

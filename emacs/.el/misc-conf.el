@@ -17,6 +17,7 @@
         (jump-to-register ?u))))
 
 (define-key global-map (kbd "C-a o") 'toggle-windows-split)
+(define-key global-map (kbd "M-o") 'toggle-windows-split)
 
 
 (defun kill-process-at-point ()

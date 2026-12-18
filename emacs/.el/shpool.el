@@ -26,7 +26,7 @@
 ;;
 ;; Each shell runs in a shpool (https://github.com/shell-pool/shpool)
 ;; session owned by the shpool daemon, not by Emacs.  Emacs only hosts
-;; a terminal buffer (vterm or eat) attached to it, so window layout and
+;; a vterm buffer attached to it, so window layout and
 ;; buffer switching stay in Emacs, with no tmux/zellij in between.
 ;;
 ;; Commands:
@@ -35,6 +35,22 @@
 ;;   `shpool-kill'          end a session and close its buffer
 ;;   `shpool-reattach-all'  recreate buffers for every live session
 ;;                          (e.g. after Emacs crashed)
+;;   `shpool-helm'          helm picker: attach, kill (marked), or create
+;;   `shpool-temp'          new throwaway session that types a recipe
+;;                          from `shpool-temp-file' ("name: command"
+;;                          lines; `shpool-temp-edit-recipes' opens it)
+;;
+;; Agent marks: an agent hook prints an escape sequence to its terminal,
+;; wherever the agent runs (e.g. in a docker container), and vterm hands
+;; it to `shpool-agent-report'.  The hook command is just:
+;;
+;;   printf '\033]51;Eshpool-agent done\007' >/dev/tty
+;;
+;; (use "running" when a prompt is submitted).  Claude Code runs hooks
+;; without a controlling terminal, so there /dev/tty fails; write to
+;; /proc/PID/fd/1 of the nearest parent whose stdout is a pty instead.
+;; `shpool-list' and `shpool-helm' show the mark; "done" clears once
+;; you look at the buffer.
 ;;
 ;; In the `shpool-list' buffer:
 ;;   RET attach   / filter   k kill   c new   g refresh   q quit
@@ -43,8 +59,7 @@
 ;;   (keymap-global-set "C-c s" #'shpool)
 ;;   (keymap-global-set "C-c S" #'shpool-list)
 ;;
-;; Requires either the vterm or the eat package, see
-;; `shpool-terminal-backend'.
+;; Requires the vterm package.
 
 ;;; Code:
 
@@ -54,9 +69,7 @@
 
 (defvar vterm-shell)
 (defvar vterm-buffer-name-string)
-(defvar eat-buffer-name)
 (declare-function vterm "ext:vterm" (&optional arg))
-(declare-function eat "ext:eat" (&optional program arg))
 
 ;;;; Customization
 
@@ -69,20 +82,26 @@
   "Name or path of the shpool executable."
   :type 'string)
 
-(defcustom shpool-terminal-backend 'vterm
-  "Terminal emulator used to attach to sessions."
-  :type '(choice (const :tag "vterm" vterm)
-                 (const :tag "eat" eat)))
-
 (defcustom shpool-attach-force t
   "Non-nil means attach with --force.
 This takes over a session still held by a dead client, such as an
 Emacs that crashed."
   :type 'boolean)
 
+(defcustom shpool-display-buffer-action
+  '((display-buffer-reuse-window display-buffer-same-window))
+  "How `shpool', `shpool-list', `shpool-helm' and `shpool-temp' show a session.
+A `display-buffer' action.  The default jumps to a window already
+showing the session, else uses the selected window.  For example,
+\\='((display-buffer-reuse-window display-buffer-use-some-window))
+uses another window instead.  Entries in `display-buffer-alist'
+matching the buffer name take precedence."
+  :type 'sexp)
+
 (defcustom shpool-buffer-name-format "*sh:%s*"
   "Format string for session buffer names; %s is the session name."
   :type 'string)
+
 
 ;;;; Core
 
@@ -103,18 +122,43 @@ Emacs that crashed."
             ;; cdr skips the header row.
             (cdr (process-lines shpool-program "list")))))
 
+(defun shpool--sessions-by-use ()
+  "Return live sessions as (CONNECTED . OTHERS), lists of (NAME STARTED STATUS).
+CONNECTED sessions have a buffer in this Emacs, most recently used
+first; OTHERS keep the order of shpool list."
+  (let* ((buffers (buffer-list))
+         (rank (lambda (row)
+                 (cl-position (get-buffer (shpool--buffer-name (car row)))
+                              buffers))))
+    (cl-loop for row in (shpool--parse)
+             if (funcall rank row) collect row into connected
+             else collect row into others
+             finally return
+             (cons (sort connected
+                         (lambda (a b) (< (funcall rank a) (funcall rank b))))
+                   others))))
+
 (defun shpool--read-name (prompt &optional require-match)
   "Read a session name with PROMPT, annotating each with its status.
-REQUIRE-MATCH is passed to `completing-read'."
-  (let* ((sessions (shpool--parse))
+Sessions are grouped into connected (most recently used first) and
+not connected.  REQUIRE-MATCH is passed to `completing-read'."
+  (let* ((groups (shpool--sessions-by-use))
+         (sessions (append (car groups) (cdr groups)))
          (annotate (lambda (name)
                      (when-let ((row (assoc name sessions)))
-                       (concat "  " (propertize (nth 2 row) 'face 'shadow))))))
+                       (concat "  " (propertize (nth 2 row) 'face 'shadow)))))
+         (group (lambda (name transform)
+                  (cond (transform name)
+                        ((assoc name (car groups)) "Connected")
+                        (t "Not connected")))))
     (completing-read
      prompt
      (lambda (input pred action)
        (if (eq action 'metadata)
-           `(metadata (annotation-function . ,annotate))
+           `(metadata (annotation-function . ,annotate)
+                      (group-function . ,group)
+                      (display-sort-function . identity)
+                      (cycle-sort-function . identity))
          (complete-with-action action (mapcar #'car sessions) input pred)))
      nil require-match)))
 
@@ -145,37 +189,96 @@ REQUIRE-MATCH is passed to `completing-read'."
     (setq shpool--title
           (string-trim (replace-regexp-in-string "[[:cntrl:]]+" " " title)))))
 
+;;;; Agent state (reported through the terminal)
+
+;; An agent hook prints an escape sequence to its terminal.  It travels
+;; through docker, ssh and shpool to the vterm buffer, so the hook
+;; needs nothing on the host.  See the Commentary for the hook command.
+
+(defvar vterm-eval-cmds)
+(defvar shpool--list-buffer)
+
+(defvar shpool--agent-states (make-hash-table :test #'equal)
+  "Agent state per session name: \"running\" or \"done\".")
+
+(defun shpool--agent-state (name)
+  "Return the agent state of session NAME (\"running\", \"done\") or nil."
+  (gethash name shpool--agent-states))
+
+(defun shpool--agent-label (name)
+  "Return a propertized agent state label for session NAME, or \"\"."
+  (pcase (shpool--agent-state name)
+    ("done" (propertize "done" 'face 'success))
+    ("running" (propertize "running" 'face 'shadow))
+    ((and (pred stringp) other) other)
+    (_ "")))
+
+(defun shpool--set-agent-state (name state)
+  "Set session NAME's agent STATE (nil clears it) and refresh the list."
+  (if state
+      (puthash name state shpool--agent-states)
+    (remhash name shpool--agent-states))
+  (when (and (buffer-live-p shpool--list-buffer)
+             (get-buffer-window shpool--list-buffer t))
+    (with-current-buffer shpool--list-buffer
+      (revert-buffer))))
+
+(defun shpool-agent-report (state &rest _)
+  "Record agent STATE for the session of the current terminal buffer.
+Called by vterm (OSC 51;E, see `vterm-eval-cmds') when an agent hook
+prints the message to its terminal.  A \"done\" in the selected window is
+already seen, so it is not kept."
+  (when-let ((name shpool--session-name))
+    (shpool--set-agent-state
+     name
+     (unless (and (equal state "done")
+                  (eq (current-buffer) (window-buffer (selected-window))))
+       state))))
+
+(defun shpool--clear-seen-done (&rest _)
+  "Forget a \"done\" mark once its session buffer is in the selected window."
+  (let ((name (buffer-local-value 'shpool--session-name
+                                  (window-buffer (selected-window)))))
+    (when (and name (equal (shpool--agent-state name) "done"))
+      (shpool--set-agent-state name nil))))
+
+(add-hook 'window-selection-change-functions #'shpool--clear-seen-done)
+(add-hook 'window-buffer-change-functions #'shpool--clear-seen-done)
+
+(with-eval-after-load 'vterm
+  (add-to-list 'vterm-eval-cmds '("shpool-agent" shpool-agent-report)))
+
 ;; vterm no longer runs vterm-set-title-functions.
 (with-eval-after-load 'vterm
   (advice-add 'vterm--set-title :before #'shpool--record-title))
 
 (defun shpool--open-terminal (name command)
-  "Run COMMAND in a new terminal buffer for session NAME."
-  (pcase shpool-terminal-backend
-    ('vterm
-     (require 'vterm)
-     (let ((vterm-shell command)
-           (vterm-buffer-name-string nil))
-       (vterm (shpool--buffer-name name)))
-     (setq-local vterm-buffer-name-string nil
-                 shpool--session-name name
-                 shpool--title "")
-     (current-buffer))
-    ('eat
-     (require 'eat)
-     (let ((eat-buffer-name (shpool--buffer-name name)))
-       (eat command t)))
-    (other (user-error "Unknown `shpool-terminal-backend': %S" other))))
+  "Run COMMAND in a new vterm buffer for session NAME and return it.
+The buffer is not displayed; callers decide where it goes."
+  (require 'vterm)
+  ;; `vterm' always shows its buffer in the selected window; undo that.
+  (save-window-excursion
+    (let ((vterm-shell command)
+          (vterm-buffer-name-string nil))
+      (vterm (shpool--buffer-name name)))
+    (setq-local vterm-buffer-name-string nil
+                shpool--session-name name
+                shpool--title "")
+    (current-buffer)))
+
+(defun shpool--display (buffer)
+  "Show session BUFFER using `shpool-display-buffer-action' and select it."
+  (pop-to-buffer buffer shpool-display-buffer-action))
 
 ;;;###autoload
 (defun shpool (name)
   "Switch to session NAME or create it in the current project root.
-Outside a local project, use the current local directory."
+Outside a local project, use the current local directory.  Where the
+buffer appears is set by `shpool-display-buffer-action'."
   (interactive (list (shpool--read-name "Shell: ")))
-  (let ((bufname (shpool--buffer-name name)))
-    (if (get-buffer bufname)
-        (pop-to-buffer bufname)
-      (shpool--open-terminal name (shpool--attach-command name)))))
+  (shpool--display
+   (or (get-buffer (shpool--buffer-name name))
+       (shpool--open-terminal name (shpool--attach-command name)))))
 
 ;;;###autoload
 (defun shpool-reset ()
@@ -186,8 +289,7 @@ The shell keeps running, but the old buffer's scrollback is discarded."
     (user-error "This is not a shpool vterm buffer"))
   (let* ((name shpool--session-name)
          (directory default-directory)
-         (command (shpool--attach-command name))
-         (shpool-terminal-backend 'vterm))
+         (command (shpool--attach-command name)))
     (unless (assoc name (shpool--parse))
       (user-error "Cannot find live shpool session %s" name))
     (let ((kill-buffer-query-functions
@@ -195,13 +297,14 @@ The shell keeps running, but the old buffer's scrollback is discarded."
       (unless (kill-buffer (current-buffer))
         (user-error "Could not close the shpool buffer")))
     (let ((default-directory directory))
-      (shpool--open-terminal name command))))
+      (pop-to-buffer-same-window (shpool--open-terminal name command)))))
 
 ;;;###autoload
 (defun shpool-kill (name)
   "End shpool session NAME and close its buffer."
   (interactive (list (shpool--read-name "Kill shell: " t)))
   (call-process shpool-program nil nil nil "kill" name)
+  (remhash name shpool--agent-states)
   (when-let ((buf (get-buffer (shpool--buffer-name name))))
     (let ((kill-buffer-query-functions nil))
       (kill-buffer buf))))
@@ -211,7 +314,104 @@ The shell keeps running, but the old buffer's scrollback is discarded."
   "Create a buffer for every live session that does not have one."
   (interactive)
   (dolist (row (shpool--parse))
-    (save-window-excursion (shpool (car row)))))
+    (let ((name (car row)))
+      (unless (get-buffer (shpool--buffer-name name))
+        (shpool--open-terminal name (shpool--attach-command name))))))
+
+;;;; Temporary sessions
+
+(defcustom shpool-temp-file
+  (expand-file-name "shpool-el/recipes"
+                    (or (getenv "XDG_CONFIG_HOME") "~/.config"))
+  "File of `shpool-temp' recipes, one \"NAME: COMMAND\" per line.
+NAME prefixes the session name (NAME-1, NAME-2, ...).  COMMAND is
+typed into the new session's shell.  A NAME on several lines types
+each COMMAND in order, `shpool-temp-line-delay' seconds apart, which
+suits scripts that open a container shell.  Blank lines and lines
+starting with # are ignored.  The file is read on every use.
+
+End a command with \"&& exit\" to close that shell when it finishes;
+once every level has exited, the session ends.  Example:
+
+  # one command
+  claude: cd ~/src/app && devcontainer exec --workspace-folder . claude && exit
+  # two steps: open a container shell, then run claude in it
+  box: cd ~/src/app && ./dev-container.sh && exit
+  box: claude --model opus --permission-mode auto && exit"
+  :type 'file)
+
+(defun shpool--temp-recipes ()
+  "Read `shpool-temp-file' as ((NAME COMMAND...) ...), in file order."
+  (unless (file-readable-p shpool-temp-file)
+    (user-error "No recipes yet; create %s (M-x shpool-temp-edit-recipes)"
+                shpool-temp-file))
+  (let (recipes)
+    (dolist (line (with-temp-buffer
+                    (insert-file-contents shpool-temp-file)
+                    (split-string (buffer-string) "\n")))
+      (when (string-match
+             "\\`[ \t]*\\([^#: \t][^:]*?\\)[ \t]*:[ \t]*\\(.*?\\)[ \t]*\\'" line)
+        (let* ((name (match-string 1 line))
+               (command (match-string 2 line))
+               (recipe (assoc name recipes)))
+          (cond ((string-empty-p command))
+                (recipe (setcdr recipe (append (cdr recipe) (list command))))
+                (t (push (list name command) recipes))))))
+    (or (nreverse recipes)
+        (user-error "No \"NAME: COMMAND\" lines in %s" shpool-temp-file))))
+
+;;;###autoload
+(defun shpool-temp-edit-recipes ()
+  "Open `shpool-temp-file'."
+  (interactive)
+  (make-directory (file-name-directory shpool-temp-file) t)
+  (find-file shpool-temp-file))
+
+(defcustom shpool-temp-line-delay 2
+  "Seconds to wait before typing each line of a `shpool-temp' recipe."
+  :type 'number)
+
+(defun shpool--temp-name (prefix)
+  "Return the first free session name PREFIX-N."
+  (let ((prefix (replace-regexp-in-string "[^[:alnum:]_.-]+" "-" prefix))
+        (taken (mapcar #'car (shpool--parse)))
+        (n 1))
+    (while (let ((name (format "%s-%d" prefix n)))
+             (or (member name taken) (get-buffer (shpool--buffer-name name))))
+      (cl-incf n))
+    (format "%s-%d" prefix n)))
+
+(defun shpool--type-lines (buffer lines)
+  "Type LINES into BUFFER's terminal, one every `shpool-temp-line-delay'."
+  (when lines
+    (run-at-time shpool-temp-line-delay nil
+                 (lambda ()
+                   (let ((proc (get-buffer-process buffer)))
+                     (when (process-live-p proc)
+                       (process-send-string proc (concat (car lines) "\r"))
+                       (shpool--type-lines buffer (cdr lines))))))))
+
+;;;###autoload
+(defun shpool-temp (recipe &optional edit)
+  "Start a new session and type the lines of RECIPE into it.
+RECIPE is (NAME COMMAND...) from `shpool-temp-file'; with only one
+recipe, it is used without asking.  With prefix argument EDIT, edit
+the last command first, e.g. to add --resume or other claude flags."
+  (interactive
+   (let ((recipes (shpool--temp-recipes)))
+     (list (if (cdr recipes)
+               (assoc (completing-read "Recipe: " recipes nil t) recipes)
+             (car recipes))
+           current-prefix-arg)))
+  (let* ((lines (cdr recipe))
+         (lines (if edit
+                    (append (butlast lines)
+                            (list (read-string "Command: " (car (last lines)))))
+                  lines))
+         (name (shpool--temp-name (car recipe))))
+    (shpool--type-lines
+     (shpool--display (shpool--open-terminal name (shpool--attach-command name)))
+     lines)))
 
 ;;;; Session list buffer
 
@@ -232,22 +432,28 @@ The shell keeps running, but the old buffer's scrollback is discarded."
   "Major mode listing live shpool sessions.
 \\{shpool-list-mode-map}"
   (setq tabulated-list-format
-        [("Name" 20 t) ("Title" 32 t) ("Status" 14 t)
+        [("Name" 20 t) ("Agent" 8 t) ("Title" 32 t) ("Status" 14 t)
          ("Started" 28 t) ("Buffer" 0 nil)])
   (setq tabulated-list-sort-key '("Name"))
   (add-hook 'tabulated-list-revert-hook #'shpool-list--refresh nil t)
   (tabulated-list-init-header))
+
+(defun shpool--session-title (name)
+  "Return the last terminal title seen in session NAME's buffer, or \"\"."
+  (let ((buf (get-buffer (shpool--buffer-name name))))
+    (or (and buf (buffer-local-value 'shpool--title buf)) "")))
 
 (defun shpool-list--refresh ()
   "Reload `tabulated-list-entries', applying `shpool-list-filter'."
   (setq tabulated-list-entries
         (cl-loop for (name started status) in (shpool--parse)
                  for buf = (get-buffer (shpool--buffer-name name))
-                 for title = (or (and buf (buffer-local-value 'shpool--title buf)) "")
+                 for title = (shpool--session-title name)
+                 for agent = (shpool--agent-label name)
                  when (or (null shpool-list-filter)
                           (string-match-p shpool-list-filter
-                                          (concat name " " title " " status)))
-                 collect (list name (vector name title status started
+                                          (concat name " " agent " " title " " status)))
+                 collect (list name (vector name agent title status started
                                             (if buf (buffer-name buf) ""))))))
 
 ;;;###autoload
@@ -288,6 +494,81 @@ Empty input clears the filter."
                       (format "shpool[%s]" shpool-list-filter)
                     "shpool"))
   (revert-buffer))
+
+;;;; Helm
+
+(defvar helm-map)
+(declare-function helm "ext:helm-core" (&rest plist))
+(declare-function helm-make-source "ext:helm-source" (name class &rest args))
+(declare-function helm-marked-candidates "ext:helm-core" (&rest args))
+(declare-function helm-exit-and-execute-action "ext:helm-core" (action))
+
+(defun shpool--helm-candidates (sessions width)
+  "Return (DISPLAY . NAME) pairs for SESSIONS, in order.
+SESSIONS is a list of (NAME STARTED STATUS); names are padded to WIDTH."
+  (mapcar (lambda (row)
+            (pcase-let ((`(,name ,_started ,status) row))
+              (cons (concat (truncate-string-to-width name width nil ?\s)
+                            "  "
+                            (truncate-string-to-width
+                             (shpool--agent-label name) 7 nil ?\s)
+                            "  "
+                            (propertize status 'face 'shadow)
+                            "  "
+                            (shpool--session-title name))
+                    name)))
+          sessions))
+
+(defun shpool--helm-kill (_candidate)
+  "Kill the marked sessions, or the selected one, after confirming."
+  (let ((names (helm-marked-candidates :all-sources t)))
+    (when (y-or-n-p (if (cdr names)
+                        (format "Kill %d shells and everything running in them? "
+                                (length names))
+                      (format "Kill shell %s and everything running in it? "
+                              (car names))))
+      (mapc #'shpool-kill names))))
+
+(defun shpool-helm-run-kill ()
+  "Kill the marked sessions from `shpool-helm'."
+  (interactive)
+  (helm-exit-and-execute-action #'shpool--helm-kill))
+
+(defvar-keymap shpool-helm-map
+  :doc "Keymap for `shpool-helm'; its parent is set to `helm-map' on use."
+  "M-D" #'shpool-helm-run-kill)
+
+(defvar shpool-helm-actions
+  '(("Attach" . shpool)
+    ("Kill session(s) `M-D'" . shpool--helm-kill)
+    ("Open session list" . (lambda (_) (shpool-list))))
+  "Actions offered for sessions in `shpool-helm'.")
+
+;;;###autoload
+(defun shpool-helm ()
+  "Pick a shpool session with helm.
+Sessions with a buffer here come first, most recently used first,
+then the sessions without one.  RET attaches, M-D kills the marked
+sessions, TAB lists other actions.  Input that matches no session can
+be used to create a new one."
+  (interactive)
+  (unless (require 'helm nil t)
+    (user-error "`shpool-helm' needs the helm package"))
+  (set-keymap-parent shpool-helm-map helm-map)
+  (let* ((groups (shpool--sessions-by-use))
+         (width (apply #'max 4 (mapcar (lambda (row) (string-width (car row)))
+                                       (append (car groups) (cdr groups)))))
+         (source (lambda (title sessions)
+                   (helm-make-source title 'helm-source-sync
+                     :candidates (shpool--helm-candidates sessions width)
+                     :action shpool-helm-actions
+                     :keymap shpool-helm-map))))
+    (helm :sources
+          (list (funcall source "Connected" (car groups))
+                (funcall source "Not connected" (cdr groups))
+                (helm-make-source "Create session" 'helm-source-dummy
+                  :action #'shpool))
+          :buffer "*helm shpool*")))
 
 (provide 'shpool)
 ;;; shpool.el ends here

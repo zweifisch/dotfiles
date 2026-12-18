@@ -110,6 +110,9 @@
 (use-package evil-leader :ensure t)
 (use-package evil-god-state :ensure t)
 
+;; (use-package evil-collection :ensure t)
+;; (evil-collection-init)
+
 (evil-leader/set-leader "|")
 (global-evil-leader-mode 1)
 (evil-mode 1)
@@ -196,7 +199,7 @@ then it takes a second \\[keyboard-quit] to abort the minibuffer."
   "G" 'ag-project
   "o" 'zf/open-in-tmux
   "O" 'zf/open-project-in-tmux
-  "e" 'shpool-list
+  "e" 'shpool-helm
   ;; "e" 'eshell-here
   ;; "e" 'switch-to-shell-in-project
 
@@ -1338,6 +1341,7 @@ path."
     (evil-define-key 'insert vterm-mode-map
       (kbd "C-a") (lookup-key global-map (kbd "C-a"))
       (kbd "C-u") #'vterm--self-insert
+      (kbd "C-r") #'vterm--self-insert
       (kbd "C-d") #'vterm--self-insert
       (kbd "C-z") #'vterm--self-insert))
 
@@ -1789,3 +1793,5 @@ If the line contains a JSON object/array substring, use that; otherwise use the 
             (insert-buffer-substring output)))
       (kill-buffer output)
       (delete-file stderr))))
+
+(set-face-attribute 'nobreak-space nil :underline nil)
