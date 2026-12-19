@@ -199,7 +199,8 @@ then it takes a second \\[keyboard-quit] to abort the minibuffer."
   "G" 'ag-project
   "o" 'zf/open-in-tmux
   "O" 'zf/open-project-in-tmux
-  "e" 'shpool-helm
+  "e" 'shpool-helm-project
+  "E" 'shpool-helm
   ;; "e" 'eshell-here
   ;; "e" 'switch-to-shell-in-project
 
@@ -237,6 +238,11 @@ then it takes a second \\[keyboard-quit] to abort the minibuffer."
 (global-set-key (kbd "C-a -") 'evil-window-split)
 (global-set-key (kbd "C-a p") 'persp-prev)
 (global-set-key (kbd "C-a n") 'persp-next)
+(global-set-key (kbd "C-a a") 'shpool-next-attention)
+(global-set-key (kbd "C-a q") 'shpool-dismiss-popup)
+(global-set-key (kbd "C-a e") 'shpool-helm-project-popup)
+(global-set-key (kbd "C-a E") 'shpool-helm-popup)
+(global-set-key (kbd "C-a t") 'shpool-toggle-popup)
 (global-set-key (kbd "C-a c") 'projectile-persp-switch-project)
 (global-set-key (kbd "C-a ,") 'persp-rename)
 (global-set-key (kbd "C-a x") 'persp-kill)

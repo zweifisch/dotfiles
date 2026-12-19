@@ -1,6 +1,8 @@
-# Add deno completions to search path
-if [[ ":$FPATH:" != *":/Users/zf/.zsh/completions:"* ]]; then export FPATH="/Users/zf/.zsh/completions:$FPATH"; fi
-export TERM=screen-256color
+# Keep plugin paths local so nested shells reuse the same completion cache.
+typeset +x FPATH
+typeset -U fpath
+fpath=("$HOME/.zsh/completions" $fpath)
+typeset -U path
 
 alias setup-zsh="git clone --depth 1 https://github.com/robbyrussell/oh-my-zsh ~/.oh-my-zsh"
 
@@ -10,7 +12,9 @@ ZSH_CUSTOM=$HOME/.zsh
 DISABLE_AUTO_UPDATE="true"
 DISABLE_AUTO_TITLE="true"
 COMPLETION_WAITING_DOTS="true"
-plugins=(vi-mode gnu-utils zsh-syntax-highlighting history-substring-search vagrant docker zsh-peco-history conda mix)
+plugins=(vi-mode gnu-utils zsh-syntax-highlighting history-substring-search)
+# Let the prompt accept input while Git checks the working tree.
+zstyle ':omz:alpha:lib:git' async-prompt yes
 source $ZSH/oh-my-zsh.sh
 
 unsetopt correct_all
@@ -38,7 +42,6 @@ export VIDIR_EDITOR_ARGS='-c :set nolist | :set ft=vidir-ls'
 export ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE='fg=7'
 
 # tmuxp
-export DISABLE_AUTO_TITLE='true'
 
 bindkey '\e[A' history-substring-search-up
 bindkey '\e[B' history-substring-search-down
@@ -81,7 +84,30 @@ fi
 
 export NVM_DIR="$HOME/.nvm"
 if [ -f "$NVM_DIR/nvm.sh" ]; then
-    source "$NVM_DIR/nvm.sh" # This loads nvm
+    # Keep Node and npm-installed executables available to scripts before nvm loads.
+    () {
+        local version
+        local -a matches
+        if [[ $NVM_BIN != "$NVM_DIR"/versions/node/*/bin || ${commands[node]} != "$NVM_BIN/node" ]]; then
+            [[ -r $NVM_DIR/alias/default ]] && version=$(<"$NVM_DIR/alias/default")
+            # Let NVM resolve symbolic aliases and ambiguous versions itself.
+            if [[ $version == v<-> ]]; then
+                matches=("$NVM_DIR"/versions/node/"$version".*/bin/node(N*))
+            fi
+            if (( $#matches != 1 )); then
+                source "$NVM_DIR/nvm.sh"
+                return
+            fi
+            export NVM_BIN=${matches[1]:h}
+            export NVM_INC=${NVM_BIN:h}/include/node
+            path=("$NVM_BIN" $path)
+        fi
+        nvm() {
+            unfunction nvm
+            source "$NVM_DIR/nvm.sh" --no-use || return
+            nvm "$@"
+        }
+    }
 fi
 
 if [ -f $HOME/.gvm/scripts/gvm ]; then
@@ -100,11 +126,17 @@ fi
 export ELM_HOME=${NODE_PATH//:/}/elm/share
 
 source $HOME/.zsh-alias
-if [ -f $HOME/.zsh-alias-`uname` ]; then
-    source $HOME/.zsh-alias-`uname`
+if [[ $OSTYPE == darwin* && -f ~/.zsh-alias-Darwin ]]; then
+    source ~/.zsh-alias-Darwin
 fi
 
-eval `dircolors ~/.dir_colors`
+if [[ -r ~/.dir_colors ]]; then
+    if (( $+commands[gdircolors] )); then
+        eval "$(gdircolors -b ~/.dir_colors)"
+    elif (( $+commands[dircolors] )); then
+        eval "$(dircolors -b ~/.dir_colors)"
+    fi
+fi
 
 # local settings
 if [ -f $HOME/.zshrc-local ]; then
@@ -125,42 +157,35 @@ if [ -d "$HOME/.linuxbrew" ]; then
     export INFOPATH="$HOME/.linuxbrew/share/info:$INFOPATH"
 fi
 
-if [ -d /usr/lib/jvm/java-1.8.0-openjdk-amd64 ]; then
-    JAVA_HOME=/usr/lib/jvm/java-1.8.0-openjdk-amd64
+if [[ $OSTYPE == darwin* ]]; then
+    [[ -n $JAVA_HOME && -x $JAVA_HOME/bin/java ]] || export JAVA_HOME=$(/usr/libexec/java_home)
+elif [ -d /usr/lib/jvm/java-1.8.0-openjdk-amd64 ]; then
+    export JAVA_HOME=/usr/lib/jvm/java-1.8.0-openjdk-amd64
 fi
 
-export JAVA_HOME=$(/usr/libexec/java_home)
-
-if [ -d "$HOME/.zaw" ]; then
-    source ~/.zaw/zaw.zsh
-
-    bindkey '^R' zaw-history
-    bindkey '^X:' zaw
-
-    zstyle ':filter-select' max-lines $(($LINES / 2))
-    zstyle ':filter-select' case-insensitive yes
-    zstyle ':filter-select' extended-search yes
-
-    zstyle ':filter-select:highlight' selected standout,bold
-    zstyle ':filter-select:highlight' matched fg=magenta,underline
-    zstyle ':filter-select:highlight' marked fg=blue,standout
-    zstyle ':filter-select:highlight' title bold
-    zstyle ':filter-select:highlight' error fg=white,bg=red
+# Prefer the completion registered by Oh My Zsh's compinit.
+if (( ! $+_comps[kubectl] && $+commands[kubectl] )); then
+    _load_kubectl_completion() {
+        local script
+        script=$(kubectl completion zsh) || return
+        eval "$script" || return
+        _kubectl "$@"
+    }
+    compdef _load_kubectl_completion kubectl
 fi
-
-source <(kubectl completion zsh)
 
 export PATH="$HOME/.yarn/bin:$HOME/.config/yarn/global/node_modules/.bin:$HOME/.luarocks/bin:$PATH"
 
 # export ZPLUG_HOME=/usr/local/opt/zplug
 # source $ZPLUG_HOME/init.zsh
 
-# zplug "jimeh/zsh-peco-history"
 
 if [ -e /home/zf/.nix-profile/etc/profile.d/nix.sh ]; then . /home/zf/.nix-profile/etc/profile.d/nix.sh; fi # added by Nix installer
 
-export PNPM_HOME="/home/zf/.local/share/pnpm"
-export PATH="$PNPM_HOME:$PATH"
+if [[ -d $HOME/.local/share/pnpm ]]; then
+    export PNPM_HOME="$HOME/.local/share/pnpm"
+    path=("$PNPM_HOME" $path)
+fi
 
 export PATH="/opt/homebrew/bin:$PATH"
 
@@ -185,26 +210,7 @@ export PATH="$BUN_INSTALL/bin:$PATH"
 export PATH="$HOME/.poetry/bin:$PATH"
 export PATH="/usr/local/opt/gnu-getopt/bin:$PATH"
 export PATH="/opt/homebrew/opt/openjdk/bin:$PATH"
-# export PATH="/opt/homebrew/anaconda3/bin:$PATH"  # commented out by conda initialize
-
-# >>> conda initialize >>>
-# !! Contents within this block are managed by 'conda init' !!
-__conda_setup="$('/opt/homebrew/anaconda3/bin/conda' 'shell.zsh' 'hook' 2> /dev/null)"
-if [ $? -eq 0 ]; then
-    eval "$__conda_setup"
-else
-    if [ -f "/opt/homebrew/anaconda3/etc/profile.d/conda.sh" ]; then
-        . "/opt/homebrew/anaconda3/etc/profile.d/conda.sh"
-    else
-        export PATH="/opt/homebrew/anaconda3/bin:$PATH"
-    fi
-fi
-unset __conda_setup
-# <<< conda initialize <<<
 
 [ -f ~/.fzf.zsh ] && source ~/.fzf.zsh
 
 eval "$(mise activate zsh)"
-# Initialize zsh completions (added by deno install script)
-autoload -Uz compinit
-compinit

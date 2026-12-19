@@ -31,11 +31,21 @@
 ;;
 ;; Commands:
 ;;   `shpool'               switch to, attach, or create a session
+;;   `shpool-project'       same, scoped to the current project
 ;;   `shpool-list'          tabulated list of sessions, with filtering
 ;;   `shpool-kill'          end a session and close its buffer
 ;;   `shpool-reattach-all'  recreate buffers for every live session
 ;;                          (e.g. after Emacs crashed)
 ;;   `shpool-helm'          helm picker: attach, kill (marked), or create
+;;   `shpool-helm-project'  same picker scoped to the current project
+;;   `shpool-next-attention' visit the first unseen completion across projects
+;;   `shpool-dismiss-popup' close the temporary view without ending the shell
+;;   `shpool-move-to-project' assign the current or selected shell to a project
+;;   `shpool-remove-from-project' make the shell global
+;;
+;; Assignments change picker labels only.  The daemon session name, vterm
+;; buffer name and working directory stay unchanged.  Requires shpool list
+;; --json with started_at_unix_ms to distinguish reused session names.
 ;;   `shpool-temp'          new throwaway session that types a recipe
 ;;                          from `shpool-temp-file' ("name: command"
 ;;                          lines; `shpool-temp-edit-recipes' opens it)
@@ -109,28 +119,55 @@ matching the buffer name take precedence."
   "Return the buffer name for session NAME."
   (format shpool-buffer-name-format name))
 
-(defun shpool--parse ()
-  "Return live sessions as a list of (NAME STARTED STATUS)."
-  (ignore-errors
-    (mapcar (lambda (line)
-              (let ((cols (split-string line "\t" t "[ ]+")))
-                (if (>= (length cols) 3)
-                    (list (nth 0 cols) (nth 1 cols) (nth 2 cols))
-                  ;; Fallback if the columns are not tab-separated.
-                  (let ((words (split-string line)))
-                    (list (car words) "" (car (last words)))))))
-            ;; cdr skips the header row.
-            (cdr (process-lines shpool-program "list")))))
+(defcustom shpool-assignments-file
+  (locate-user-emacs-file "shpool-projects.el")
+  "File storing project overrides keyed by session name and start time."
+  :type 'file)
 
-(defun shpool--sessions-by-use ()
-  "Return live sessions as (CONNECTED . OTHERS), lists of (NAME STARTED STATUS).
+(defun shpool--assignments ()
+  "Read project assignments as data."
+  (when (file-exists-p shpool-assignments-file)
+    (with-temp-buffer
+      (insert-file-contents shpool-assignments-file)
+      (read (current-buffer)))))
+
+(defun shpool--parse ()
+  "Return live rows (NAME STARTED STATUS DISPLAY START-MS)."
+  (let* ((data (json-parse-string
+                (mapconcat #'identity (process-lines shpool-program "list" "--json") "\n")
+                :object-type 'alist :array-type 'list))
+         (assignments (shpool--assignments)))
+    (cl-loop for session in (alist-get 'sessions data)
+             for name = (alist-get 'name session)
+             for ms = (alist-get 'started_at_unix_ms session)
+             for display = (cdr (assoc (list name ms) assignments))
+             collect (list name (format-time-string "%F %T" (/ ms 1000.0))
+                           (format "%s" (alist-get 'status session))
+                           (or display name) ms))))
+
+(defun shpool--label (row &optional prefix)
+  "Return ROW's display name without optional project PREFIX."
+  (substring (or (nth 3 row) (car row)) (length prefix)))
+
+(defun shpool--resolve-name (name rows)
+  "Resolve displayed NAME to the daemon identity, or a free new name."
+  (or (car (cl-find name rows :key #'shpool--label :test #'equal))
+      (and (assoc name rows)
+           (user-error "Session %s was moved to %s. Choose another name"
+                       name (shpool--label (assoc name rows))))
+      name))
+
+(defun shpool--sessions-by-use (&optional prefix)
+  "Return live rows from `shpool--parse' grouped as (CONNECTED . OTHERS).
 CONNECTED sessions have a buffer in this Emacs, most recently used
-first; OTHERS keep the order of shpool list."
+first; OTHERS keep the order of shpool list.
+When PREFIX is set, include only names starting with it."
   (let* ((buffers (buffer-list))
          (rank (lambda (row)
                  (cl-position (get-buffer (shpool--buffer-name (car row)))
                               buffers))))
     (cl-loop for row in (shpool--parse)
+             when (or (null prefix) (string-prefix-p prefix (shpool--label row)))
              if (funcall rank row) collect row into connected
              else collect row into others
              finally return
@@ -138,38 +175,62 @@ first; OTHERS keep the order of shpool list."
                          (lambda (a b) (< (funcall rank a) (funcall rank b))))
                    others))))
 
-(defun shpool--read-name (prompt &optional require-match)
+(defun shpool--read-name (prompt &optional require-match prefix)
   "Read a session name with PROMPT, annotating each with its status.
 Sessions are grouped into connected (most recently used first) and
-not connected.  REQUIRE-MATCH is passed to `completing-read'."
-  (let* ((groups (shpool--sessions-by-use))
+not connected.  REQUIRE-MATCH is passed to `completing-read'.
+With PREFIX, offer only matching sessions and prompt for the suffix."
+  (let* ((groups (shpool--sessions-by-use prefix))
          (sessions (append (car groups) (cdr groups)))
+         (labels (lambda (row) (shpool--label row prefix)))
+         (names (mapcar labels sessions))
          (annotate (lambda (name)
-                     (when-let ((row (assoc name sessions)))
+                     (when-let ((row (cl-find name sessions :key labels :test #'equal)))
                        (concat "  " (propertize (nth 2 row) 'face 'shadow)))))
          (group (lambda (name transform)
                   (cond (transform name)
-                        ((assoc name (car groups)) "Connected")
-                        (t "Not connected")))))
-    (completing-read
-     prompt
-     (lambda (input pred action)
-       (if (eq action 'metadata)
-           `(metadata (annotation-function . ,annotate)
-                      (group-function . ,group)
-                      (display-sort-function . identity)
-                      (cycle-sort-function . identity))
-         (complete-with-action action (mapcar #'car sessions) input pred)))
-     nil require-match)))
+                        ((cl-find name (car groups) :key labels :test #'equal) "Connected")
+                        (t "Not connected"))))
+         (choice
+          (completing-read
+           prompt
+           (lambda (input pred action)
+             (if (eq action 'metadata)
+                 `(metadata (annotation-function . ,annotate)
+                            (group-function . ,group)
+                            (display-sort-function . identity)
+                            (cycle-sort-function . identity))
+               (complete-with-action action names input pred)))
+           nil require-match)))
+    (when (equal choice "") (user-error "Enter a session name"))
+    (shpool--resolve-name (concat prefix choice)
+                          (if prefix (shpool--parse) sessions))))
+
+(defcustom shpool-project-aliases nil
+  "Alist of project root directories and unique short session prefixes.
+For example, ((\"~/src/api\" . \"work-api\")).  Omit the trailing colon."
+  :type '(alist :key-type directory :value-type string))
+
+(defun shpool--project-root ()
+  "Return the local project root, or nil outside a local project."
+  (unless (file-remote-p default-directory)
+    (or (and (fboundp 'projectile-project-root) (projectile-project-root))
+        (when-let ((project (project-current))) (project-root project)))))
+
+(defun shpool--project-prefix (&optional directory)
+  "Return the prefix for DIRECTORY or the current project, including colon."
+  (when-let ((root (or directory (shpool--project-root))))
+    (let* ((dir (directory-file-name (expand-file-name root)))
+           (alias (cl-loop for (path . id) in shpool-project-aliases
+                           when (equal dir (directory-file-name (expand-file-name path)))
+                           return id))
+           (id (or alias (file-name-nondirectory dir))))
+      (concat (replace-regexp-in-string "[^[:alnum:]_.-]+" "-" id) ":"))))
 
 (defun shpool--attach-command (name)
   "Attach to NAME, starting new shells in the local project root."
   (let ((dir (unless (file-remote-p default-directory)
-               (or (and (fboundp 'projectile-project-root)
-                        (projectile-project-root))
-                   (when-let ((project (project-current)))
-                     (project-root project))
-                   default-directory))))
+               (or (shpool--project-root) default-directory))))
     (mapconcat #'shell-quote-argument
                (append (list shpool-program "attach")
                        (and shpool-attach-force '("-f"))
@@ -200,6 +261,51 @@ not connected.  REQUIRE-MATCH is passed to `completing-read'."
 
 (defvar shpool--agent-states (make-hash-table :test #'equal)
   "Agent state per session name: \"running\" or \"done\".")
+
+(declare-function projectile-relevant-known-projects "ext:projectile" ())
+
+(defun shpool--assign (name prefix)
+  "Assign NAME to PREFIX, or make it global for nil."
+  (let* ((rows (shpool--parse))
+         (row (or (assoc name rows) (user-error "Session is no longer live")))
+         (key (list name (nth 4 row)))
+         (short (replace-regexp-in-string "\\`[^:]+:" "" (shpool--label row)))
+         (display (concat prefix short))
+         (entries (shpool--assignments)))
+    (when (cl-some (lambda (other)
+                     (and (not (eq row other))
+                          (member display (list (car other) (shpool--label other)))))
+                   rows)
+      (user-error "Session name %s is already taken" display))
+    (setq entries (cl-remove-if-not
+                   (lambda (entry)
+                     (let ((live (assoc (caar entry) rows)))
+                       (and live (equal (nth 4 live) (cadar entry))
+                            (not (equal key (car entry))))))
+                   entries))
+    (unless (equal name display) (push (cons key display) entries))
+    (with-temp-file shpool-assignments-file
+      (let ((print-length nil) (print-level nil)) (prin1 entries (current-buffer))))
+    (when (buffer-live-p shpool--list-buffer)
+      (with-current-buffer shpool--list-buffer (revert-buffer)))
+    (message "Session %s now appears as %s" name display)))
+
+;;;###autoload
+(defun shpool-move-to-project (name &optional directory)
+  "Associate NAME with DIRECTORY without changing the running shell."
+  (interactive (list (or shpool--session-name (shpool--read-name "Move shell: " t))))
+  (let* ((roots (if (fboundp 'projectile-relevant-known-projects)
+                    (projectile-relevant-known-projects)
+                  (project-known-project-roots)))
+         (root (or directory (completing-read "Move to project: " roots nil t))))
+    (when (equal root "") (user-error "Select a project"))
+    (shpool--assign name (shpool--project-prefix root))))
+
+;;;###autoload
+(defun shpool-remove-from-project (name)
+  "Make NAME global without changing the running shell."
+  (interactive (list (or shpool--session-name (shpool--read-name "Make global: " t))))
+  (shpool--assign name nil))
 
 (defun shpool--agent-state (name)
   "Return the agent state of session NAME (\"running\", \"done\") or nil."
@@ -279,6 +385,14 @@ buffer appears is set by `shpool-display-buffer-action'."
   (shpool--display
    (or (get-buffer (shpool--buffer-name name))
        (shpool--open-terminal name (shpool--attach-command name)))))
+
+;;;###autoload
+(defun shpool-project ()
+  "Attach or create by short name in this project, falling back to `shpool'."
+  (interactive)
+  (if-let ((prefix (shpool--project-prefix)))
+      (shpool (shpool--read-name (format "Shell (%s): " prefix) nil prefix))
+    (call-interactively #'shpool)))
 
 ;;;###autoload
 (defun shpool-reset ()
@@ -372,9 +486,11 @@ once every level has exited, the session ends.  Example:
   :type 'number)
 
 (defun shpool--temp-name (prefix)
-  "Return the first free session name PREFIX-N."
-  (let ((prefix (replace-regexp-in-string "[^[:alnum:]_.-]+" "-" prefix))
-        (taken (mapcar #'car (shpool--parse)))
+  "Return the first free PREFIX-N, scoped to the local project when present."
+  (let ((prefix (concat (shpool--project-prefix)
+                        (replace-regexp-in-string "[^[:alnum:]_.-]+" "-" prefix)))
+        (taken (cl-loop for row in (shpool--parse)
+                        append (list (car row) (shpool--label row))))
         (n 1))
     (while (let ((name (format "%s-%d" prefix n)))
              (or (member name taken) (get-buffer (shpool--buffer-name name))))
@@ -446,14 +562,14 @@ the last command first, e.g. to add --resume or other claude flags."
 (defun shpool-list--refresh ()
   "Reload `tabulated-list-entries', applying `shpool-list-filter'."
   (setq tabulated-list-entries
-        (cl-loop for (name started status) in (shpool--parse)
+        (cl-loop for (name started status display) in (shpool--parse)
                  for buf = (get-buffer (shpool--buffer-name name))
                  for title = (shpool--session-title name)
                  for agent = (shpool--agent-label name)
                  when (or (null shpool-list-filter)
                           (string-match-p shpool-list-filter
-                                          (concat name " " agent " " title " " status)))
-                 collect (list name (vector name agent title status started
+                                          (concat display " " agent " " title " " status)))
+                 collect (list name (vector display agent title status started
                                             (if buf (buffer-name buf) ""))))))
 
 ;;;###autoload
@@ -503,12 +619,13 @@ Empty input clears the filter."
 (declare-function helm-marked-candidates "ext:helm-core" (&rest args))
 (declare-function helm-exit-and-execute-action "ext:helm-core" (action))
 
-(defun shpool--helm-candidates (sessions width)
+(defun shpool--helm-candidates (sessions width &optional prefix)
   "Return (DISPLAY . NAME) pairs for SESSIONS, in order.
-SESSIONS is a list of (NAME STARTED STATUS); names are padded to WIDTH."
+Hide PREFIX in the display and pad short names to WIDTH."
   (mapcar (lambda (row)
-            (pcase-let ((`(,name ,_started ,status) row))
-              (cons (concat (truncate-string-to-width name width nil ?\s)
+            (pcase-let ((`(,name ,_started ,status . ,_) row))
+              (cons (concat (truncate-string-to-width
+                             (shpool--label row prefix) width nil ?\s)
                             "  "
                             (truncate-string-to-width
                              (shpool--agent-label name) 7 nil ?\s)
@@ -538,37 +655,149 @@ SESSIONS is a list of (NAME STARTED STATUS); names are padded to WIDTH."
   :doc "Keymap for `shpool-helm'; its parent is set to `helm-map' on use."
   "M-D" #'shpool-helm-run-kill)
 
-(defvar shpool-helm-actions
+(defun shpool-popup (name)
+  "Visit NAME in a reusable bottom window without switching perspectives."
+  (let* ((origin (or (window-parameter nil 'shpool-origin) (selected-window)))
+         (shpool-display-buffer-action
+          `((display-buffer-in-side-window)
+            (side . bottom) (slot . 75) (window-height . 0.4)
+            (window-parameters . ((shpool-origin . ,origin))))))
+    (prog1 (shpool name)
+      (set-frame-parameter nil 'shpool-last-popup name))))
+
+(defun shpool--popup-window ()
+  "Return this frame's shpool popup window, if present."
+  (cl-find-if (lambda (w) (window-parameter w 'shpool-origin))
+              (window-list nil 'nomini)))
+
+;;;###autoload
+(defun shpool-dismiss-popup ()
+  "Close the shpool popup on this frame and return to its original window."
+  (interactive)
+  (when-let* ((popup (shpool--popup-window))
+              (origin (window-parameter popup 'shpool-origin)))
+    (delete-window popup)
+    (when (window-live-p origin)
+      (select-window origin))))
+
+(declare-function persp-names "ext:perspective" ())
+(declare-function persp-switch "ext:perspective" (name &optional norecord))
+
+(defun shpool-visit-perspective (name)
+  "Visit NAME in its matching perspective, prompting if there is no match."
+  (unless (bound-and-true-p persp-mode)
+    (user-error "Enable persp-mode to switch perspectives"))
+  (let* ((display (shpool--label (assoc name (shpool--parse))))
+         (id (and (string-match "\\`\\([^:]+\\):" display) (match-string 1 display)))
+         (names (persp-names))
+         (target (if (member id names) id
+                   (completing-read (format "Perspective for %s: " name) names nil t))))
+    (when (member target names)
+      (shpool-dismiss-popup)
+      (persp-switch target)
+      (shpool name))))
+
+(defconst shpool-helm-actions
   '(("Attach" . shpool)
+    ("Visit in popup" . shpool-popup)
+    ("Switch to project perspective" . shpool-visit-perspective)
+    ("Move to project" . shpool-move-to-project)
+    ("Remove from project" . shpool-remove-from-project)
     ("Kill session(s) `M-D'" . shpool--helm-kill)
     ("Open session list" . (lambda (_) (shpool-list))))
   "Actions offered for sessions in `shpool-helm'.")
 
+(defun shpool--needs-attention-p (row)
+  "Return non-nil if session ROW has an unseen completion."
+  (equal (shpool--agent-state (car row)) "done"))
+
 ;;;###autoload
-(defun shpool-helm ()
+(defun shpool-next-attention ()
+  "Visit the first unseen completion in global `shpool-helm' order.
+Use a popup for other projects and keep using it until dismissed."
+  (interactive)
+  (let* ((groups (shpool--sessions-by-use))
+         (next (cl-find-if #'shpool--needs-attention-p
+                           (append (car groups) (cdr groups)))))
+    (if next
+        (let ((prefix (shpool--project-prefix)))
+          (if (and prefix (string-prefix-p prefix (shpool--label next))
+                   (not (window-parameter nil 'shpool-origin)))
+              (shpool (car next))
+            (shpool-popup (car next)))
+          (shpool--clear-seen-done))
+      (message "No unseen agent completions"))))
+
+;;;###autoload
+(defun shpool-helm (&optional prefix popup)
   "Pick a shpool session with helm.
-Sessions with a buffer here come first, most recently used first,
-then the sessions without one.  RET attaches, M-D kills the marked
+The global picker puts unseen completions first.  Otherwise sessions
+with a buffer here come first in most-recently-used order, followed
+by sessions without one.  RET attaches, M-D kills the marked
 sessions, TAB lists other actions.  Input that matches no session can
-be used to create a new one."
+be used to create a new one.  With PREFIX, show and create only
+sessions under that prefix, using short names.  With POPUP, RET
+visits both new and existing sessions in a bottom window."
   (interactive)
   (unless (require 'helm nil t)
     (user-error "`shpool-helm' needs the helm package"))
   (set-keymap-parent shpool-helm-map helm-map)
-  (let* ((groups (shpool--sessions-by-use))
-         (width (apply #'max 4 (mapcar (lambda (row) (string-width (car row)))
-                                       (append (car groups) (cdr groups)))))
+  (let* ((groups (shpool--sessions-by-use prefix))
+         (rows (append (car groups) (cdr groups)))
+         (promoted (lambda (row)
+                     (and (null prefix) (shpool--needs-attention-p row))))
+         (done (cl-remove-if-not promoted rows))
+         (width (apply #'max 4
+                       (cl-loop for row in rows
+                                collect (string-width (shpool--label row prefix)))))
+         (actions (if popup
+                      (append (list (cadr shpool-helm-actions) (car shpool-helm-actions))
+                              (cddr shpool-helm-actions))
+                    shpool-helm-actions))
          (source (lambda (title sessions)
                    (helm-make-source title 'helm-source-sync
-                     :candidates (shpool--helm-candidates sessions width)
-                     :action shpool-helm-actions
+                     :candidates (shpool--helm-candidates sessions width prefix)
+                     :action actions
                      :keymap shpool-helm-map))))
     (helm :sources
-          (list (funcall source "Connected" (car groups))
-                (funcall source "Not connected" (cdr groups))
-                (helm-make-source "Create session" 'helm-source-dummy
-                  :action #'shpool))
+          (delq nil
+                (list (when done
+                        (funcall source (format "Needs attention (%d)" (length done)) done))
+                      (funcall source "Connected" (cl-remove-if promoted (car groups)))
+                      (funcall source "Not connected" (cl-remove-if promoted (cdr groups)))
+                      (helm-make-source "Create session" 'helm-source-dummy
+                        :action (lambda (name)
+                                  (funcall (if popup #'shpool-popup #'shpool)
+                                           (shpool--resolve-name (concat prefix name) (shpool--parse)))))))
+          :prompt (concat (when popup "Popup ") (if prefix (format "Shell %s " prefix) "Shell: "))
           :buffer "*helm shpool*")))
+
+;;;###autoload
+(defun shpool-helm-project ()
+  "Pick or create a shell by short name, using global Helm outside projects."
+  (interactive)
+  (shpool-helm (shpool--project-prefix)))
+
+;;;###autoload
+(defun shpool-helm-popup ()
+  "Pick or create a global session in a popup."
+  (interactive)
+  (shpool-helm nil t))
+
+;;;###autoload
+(defun shpool-helm-project-popup ()
+  "Pick or create a project session in a popup, falling back to global."
+  (interactive)
+  (shpool-helm (shpool--project-prefix) t))
+
+;;;###autoload
+(defun shpool-toggle-popup ()
+  "Toggle this frame's last popup, or pick a session if it is gone."
+  (interactive)
+  (let ((name (frame-parameter nil 'shpool-last-popup)))
+    (cond ((shpool--popup-window) (shpool-dismiss-popup))
+          ((and name (assoc name (shpool--parse))) (shpool-popup name))
+          (t (shpool-helm-popup)))))
 
 (provide 'shpool)
 ;;; shpool.el ends here
