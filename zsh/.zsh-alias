@@ -342,22 +342,20 @@ init-venv(){
     activate-venv
 }
 
-activate-venv(){
-    if [ -z "$VENV_ACTIVATED" ]; then
-        echo "activate virtualenv?"
-        select yn in "Yes" "No"; do
-            case $yn in
-                Yes)
-                    source ./.venv/bin/activate;break;
-                    export VENV_ACTIVATED="$(pwd)";
-                    break;;
-                No)
-                    break;;
-             esac
-        done
-    else
-        echo "venv (from $VENV_ACTIVATED) already activated"
+activate-venv() {
+    local env_dir=${1:-.venv} yn
+    [[ -r $env_dir/bin/activate ]] || return 1
+    if [[ -n $VIRTUAL_ENV ]]; then
+        print -r -- "Already active: $VIRTUAL_ENV"
+        return 0
     fi
+    print -r -- "Activate $env_dir?"
+    select yn in Yes No; do
+        case $yn in
+            Yes) source "$env_dir/bin/activate"; return $? ;;
+            No) return 0 ;;
+        esac
+    done
 }
 
 venv-list() {
@@ -379,42 +377,16 @@ _venv_list() {
 }
 compdef _venv_list venv-switch
 
-load_env_sh(){
-    if [ -z "$ENVSH_SOURCED" ]; then
-        echo "source env.sh?"
-        select yn in "Yes" "No"; do
-            case $yn in
-                Yes)
-                    source env.sh;
-                    export ENVSH_SOURCED="$(pwd)";
-                    break;;
-                No)
-                    break;;
-             esac
-        done
-    else
-        echo "env.sh (from $ENVSH_SOURCED) already sourced"
-    fi
-}
-
-chpwd(){
-    if [ -f .venv/bin/activate ]; then
-        activate-venv
-    fi
-    if [ -f env.sh ]; then
-        load_env_sh
-    fi
-    if [ -f .virthualenv/bin/activate ]; then
-        activate-virthualenv
-    fi
-
-    if [ -n "$INSIDE_EMACS" ]; then
-        print -P "\033AnSiTc %d"
-    fi
-
-    if [[ -f .nvmrc && -r .nvmrc ]]; then
-        nvm use
-    fi
+load_env_sh() {
+    local yn
+    [[ -r ./env.sh ]] || return 1
+    print -r -- "Source $PWD/env.sh?"
+    select yn in Yes No; do
+        case $yn in
+            Yes) source ./env.sh; return $? ;;
+            No) return 0 ;;
+        esac
+    done
 }
 
 duration(){

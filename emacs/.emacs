@@ -59,6 +59,8 @@
 ; (add-hook 'before-save-hook 'delete-trailing-whitespace)
 
 
+;; Let evil-collection provide mode bindings when Evil loads.
+(setq evil-want-keybinding nil)
 (require 'package)
 ;(add-to-list 'package-archives
 ;             '("marmalade" . "http://marmalade-repo.org/packages/"))
@@ -110,8 +112,8 @@
 (use-package evil-leader :ensure t)
 (use-package evil-god-state :ensure t)
 
-;; (use-package evil-collection :ensure t)
-;; (evil-collection-init)
+(use-package evil-collection :ensure t)
+(evil-collection-init 'vterm)
 
 (evil-leader/set-leader "|")
 (global-evil-leader-mode 1)
@@ -243,6 +245,8 @@ then it takes a second \\[keyboard-quit] to abort the minibuffer."
 (global-set-key (kbd "C-a e") 'shpool-helm-project-popup)
 (global-set-key (kbd "C-a E") 'shpool-helm-popup)
 (global-set-key (kbd "C-a t") 'shpool-toggle-popup)
+(global-set-key (kbd "C-a s") 'shpool-scratch)
+(global-set-key (kbd "C-a S") 'shpool-scratch-new)
 (global-set-key (kbd "C-a c") 'projectile-persp-switch-project)
 (global-set-key (kbd "C-a ,") 'persp-rename)
 (global-set-key (kbd "C-a x") 'persp-kill)
@@ -1340,12 +1344,27 @@ path."
 (put 'narrow-to-region 'disabled nil)
 
 ;; brew install cmake libtool libvterm
+(defun zf/vterm-send-control-a ()
+  "Send one literal Control-A to the terminal."
+  (interactive)
+  (vterm-send-key "a" nil nil t))
+
+(defun zf/vterm-prefix (mode &rest _)
+  "Restore the C-a prefix after evil-collection configures vterm."
+  (when (eq mode 'vterm)
+    (let ((map (make-sparse-keymap)))
+      (set-keymap-parent map (lookup-key global-map (kbd "C-a")))
+      (define-key map (kbd "C-a") #'zf/vterm-send-control-a)
+      (define-key vterm-mode-map (kbd "C-a") map)
+      (evil-define-key* '(normal insert) vterm-mode-map (kbd "C-a") map))))
+
+(add-hook 'evil-collection-setup-hook #'zf/vterm-prefix)
+
 (use-package vterm
     :ensure t
     :config
-    (keymap-unset vterm-mode-map "C-a" t)
+    (zf/vterm-prefix 'vterm)
     (evil-define-key 'insert vterm-mode-map
-      (kbd "C-a") (lookup-key global-map (kbd "C-a"))
       (kbd "C-u") #'vterm--self-insert
       (kbd "C-r") #'vterm--self-insert
       (kbd "C-d") #'vterm--self-insert

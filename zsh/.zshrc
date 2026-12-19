@@ -24,11 +24,20 @@ setopt NOCLOBBER
 
 export EDITOR="vim"
 
-export HISTIGNORE="&:ls:[bf]g:cd:..:mkdir"
+# Filter standalone commands only. Keep commands with arguments searchable.
+autoload -Uz add-zsh-hook
+_zf_history_filter() {
+    case ${1%$'\n'} in
+        ls|bg|fg|cd|..|mkdir) return 1 ;;
+    esac
+    return 0
+}
+add-zsh-hook zshaddhistory _zf_history_filter
 export HISTSIZE=5000000
 export HISTFILE=~/.zsh_history
 export SAVEHIST=1000000
-setopt INC_APPEND_HISTORY
+unsetopt INC_APPEND_HISTORY
+setopt SHARE_HISTORY
 setopt HIST_IGNORE_ALL_DUPS
 setopt HIST_IGNORE_SPACE
 setopt HIST_REDUCE_BLANKS
@@ -53,8 +62,8 @@ pathes=(
 $HOME/.bin
 $HOME/.local/bin
 $HOME/.cabal/bin
-$ANDROID_HOME/tools
-$ANDROID_HOME/platform-tools
+${ANDROID_HOME:+$ANDROID_HOME/tools}
+${ANDROID_HOME:+$ANDROID_HOME/platform-tools}
 $HOME/.kotlinc/bin
 $HOME/.gradle/bin
 $HOME/.cask/bin
@@ -143,11 +152,10 @@ if [ -f $HOME/.zshrc-local ]; then
 	source $HOME/.zshrc-local
 fi
 
-if [ -n "$GOPATH" ]; then
-    export GOPATH=$GOPATH:$HOME/.projects
-else
-    export GOPATH=$HOME/.projects
-fi
+typeset -aU go_paths
+go_paths=(${(s/:/)GOPATH} "$HOME/.projects")
+export GOPATH="${(j/:/)go_paths}"
+unset go_paths
 
 export PATH=$HOME/.projects/bin:$PATH
 
@@ -180,7 +188,7 @@ export PATH="$HOME/.yarn/bin:$HOME/.config/yarn/global/node_modules/.bin:$HOME/.
 # source $ZPLUG_HOME/init.zsh
 
 
-if [ -e /home/zf/.nix-profile/etc/profile.d/nix.sh ]; then . /home/zf/.nix-profile/etc/profile.d/nix.sh; fi # added by Nix installer
+[[ -r ~/.nix-profile/etc/profile.d/nix.sh ]] && source ~/.nix-profile/etc/profile.d/nix.sh
 
 if [[ -d $HOME/.local/share/pnpm ]]; then
     export PNPM_HOME="$HOME/.local/share/pnpm"
@@ -192,19 +200,19 @@ export PATH="/opt/homebrew/bin:$PATH"
 [ -f "${GHCUP_INSTALL_BASE_PREFIX:=$HOME}/.ghcup/env" ] && source "${GHCUP_INSTALL_BASE_PREFIX:=$HOME}/.ghcup/env"
 
 # Wasmer
-# export WASMER_DIR="/Users/zf/.wasmer"
+# export WASMER_DIR="$HOME/.wasmer"
 # [ -s "$WASMER_DIR/wasmer.sh" ] && source "$WASMER_DIR/wasmer.sh"
-# . "/Users/zf/.wasmedge/env"
+# . "$HOME/.wasmedge/env"
 
 export LANG="en_US.UTF-8"
 
 eval "$(direnv hook zsh)"
 
 # bun completions
-[ -s "/Users/zf/.bun/_bun" ] && source "/Users/zf/.bun/_bun"
+[ -s "$HOME/.bun/_bun" ] && source "$HOME/.bun/_bun"
 
 # Bun
-export BUN_INSTALL="/Users/zf/.bun"
+export BUN_INSTALL="$HOME/.bun"
 export PATH="$BUN_INSTALL/bin:$PATH"
 
 export PATH="$HOME/.poetry/bin:$PATH"

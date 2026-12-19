@@ -40,6 +40,8 @@
 ;;   `shpool-helm-project'  same picker scoped to the current project
 ;;   `shpool-next-attention' visit the first unseen completion across projects
 ;;   `shpool-dismiss-popup' close the temporary view without ending the shell
+;;   `shpool-scratch'       toggle a reusable project shell in a popup
+;;   `shpool-scratch-new'   open a fresh numbered shell without a recipe
 ;;   `shpool-move-to-project' assign the current or selected shell to a project
 ;;   `shpool-remove-from-project' make the shell global
 ;;
@@ -358,6 +360,16 @@ already seen, so it is not kept."
 (with-eval-after-load 'vterm
   (advice-add 'vterm--set-title :before #'shpool--record-title))
 
+(defun shpool--allow-detach ()
+  "Let Emacs close the local attach process without prompting."
+  (when-let ((process (get-buffer-process (current-buffer))))
+    (set-process-query-on-exit-flag process nil)))
+
+;; Apply the same policy to existing attachments when reloading shpool.el.
+(dolist (buffer (buffer-list))
+  (when (buffer-local-value 'shpool--session-name buffer)
+    (with-current-buffer buffer (shpool--allow-detach))))
+
 (defun shpool--open-terminal (name command)
   "Run COMMAND in a new vterm buffer for session NAME and return it.
 The buffer is not displayed; callers decide where it goes."
@@ -370,6 +382,7 @@ The buffer is not displayed; callers decide where it goes."
     (setq-local vterm-buffer-name-string nil
                 shpool--session-name name
                 shpool--title "")
+    (shpool--allow-detach)
     (current-buffer)))
 
 (defun shpool--display (buffer)
@@ -679,6 +692,37 @@ Hide PREFIX in the display and pad short names to WIDTH."
     (delete-window popup)
     (when (window-live-p origin)
       (select-window origin))))
+
+(defun shpool--scratch (fresh)
+  "Toggle the editing project's scratch shell, or open a FRESH numbered one."
+  (let* ((origin (window-parameter nil 'shpool-origin))
+         ;; A popup's shell may have changed directories since it opened.
+         (default-directory
+          (if (window-live-p origin)
+              (buffer-local-value 'default-directory (window-buffer origin))
+            default-directory))
+         (popup (shpool--popup-window))
+         (name (if fresh
+                   (shpool--temp-name "scratch")
+                 (shpool--resolve-name
+                  (concat (shpool--project-prefix) "scratch") (shpool--parse)))))
+    (if (and (not fresh) popup
+             (equal name (buffer-local-value 'shpool--session-name
+                                             (window-buffer popup))))
+        (shpool-dismiss-popup)
+      (shpool-popup name))))
+
+;;;###autoload
+(defun shpool-scratch ()
+  "Toggle the project's scratch popup, using global scratch outside projects."
+  (interactive)
+  (shpool--scratch nil))
+
+;;;###autoload
+(defun shpool-scratch-new ()
+  "Open a fresh numbered scratch popup in the current project or directory."
+  (interactive)
+  (shpool--scratch t))
 
 (declare-function persp-names "ext:perspective" ())
 (declare-function persp-switch "ext:perspective" (name &optional norecord))
