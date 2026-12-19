@@ -4,18 +4,9 @@ typeset -U fpath
 fpath=("$HOME/.zsh/completions" $fpath)
 typeset -U path
 
-alias setup-zsh="git clone --depth 1 https://github.com/robbyrussell/oh-my-zsh ~/.oh-my-zsh"
-
-ZSH=$HOME/.oh-my-zsh
-ZSH_THEME="robbyrussell"
-ZSH_CUSTOM=$HOME/.zsh
-DISABLE_AUTO_UPDATE="true"
-DISABLE_AUTO_TITLE="true"
-COMPLETION_WAITING_DOTS="true"
-plugins=(vi-mode gnu-utils zsh-syntax-highlighting history-substring-search)
-# Let the prompt accept input while Git checks the working tree.
-zstyle ':omz:alpha:lib:git' async-prompt yes
-source $ZSH/oh-my-zsh.sh
+_zf_brew=${HOMEBREW_PREFIX:-/opt/homebrew}
+[[ -d $_zf_brew/bin ]] && path=("$_zf_brew/bin" $path)
+source ~/.zsh/interactive.zsh
 
 unsetopt correct_all
 unsetopt correct
@@ -25,7 +16,6 @@ setopt NOCLOBBER
 export EDITOR="vim"
 
 # Filter standalone commands only. Keep commands with arguments searchable.
-autoload -Uz add-zsh-hook
 _zf_history_filter() {
     case ${1%$'\n'} in
         ls|bg|fg|cd|..|mkdir) return 1 ;;
@@ -49,11 +39,6 @@ export REPORTTIME=30
 export VIDIR_EDITOR_ARGS='-c :set nolist | :set ft=vidir-ls'
 
 export ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE='fg=7'
-
-# tmuxp
-
-bindkey '\e[A' history-substring-search-up
-bindkey '\e[B' history-substring-search-down
 
 # export ANDROID_HOME=$HOME/.android-sdk-linux
 
@@ -135,9 +120,6 @@ fi
 export ELM_HOME=${NODE_PATH//:/}/elm/share
 
 source $HOME/.zsh-alias
-if [[ $OSTYPE == darwin* && -f ~/.zsh-alias-Darwin ]]; then
-    source ~/.zsh-alias-Darwin
-fi
 
 if [[ -r ~/.dir_colors ]]; then
     if (( $+commands[gdircolors] )); then
@@ -166,12 +148,18 @@ if [ -d "$HOME/.linuxbrew" ]; then
 fi
 
 if [[ $OSTYPE == darwin* ]]; then
-    [[ -n $JAVA_HOME && -x $JAVA_HOME/bin/java ]] || export JAVA_HOME=$(/usr/libexec/java_home)
+    if [[ -z $JAVA_HOME || ! -x $JAVA_HOME/bin/java ]]; then
+        if [[ -x $_zf_brew/opt/openjdk/libexec/openjdk.jdk/Contents/Home/bin/java ]]; then
+            export JAVA_HOME="$_zf_brew/opt/openjdk/libexec/openjdk.jdk/Contents/Home"
+        elif [[ -x /usr/libexec/java_home ]]; then
+            export JAVA_HOME=$(/usr/libexec/java_home)
+        fi
+    fi
 elif [ -d /usr/lib/jvm/java-1.8.0-openjdk-amd64 ]; then
     export JAVA_HOME=/usr/lib/jvm/java-1.8.0-openjdk-amd64
 fi
 
-# Prefer the completion registered by Oh My Zsh's compinit.
+# Prefer the completion registered by compinit.
 if (( ! $+_comps[kubectl] && $+commands[kubectl] )); then
     _load_kubectl_completion() {
         local script
@@ -195,8 +183,6 @@ if [[ -d $HOME/.local/share/pnpm ]]; then
     path=("$PNPM_HOME" $path)
 fi
 
-export PATH="/opt/homebrew/bin:$PATH"
-
 [ -f "${GHCUP_INSTALL_BASE_PREFIX:=$HOME}/.ghcup/env" ] && source "${GHCUP_INSTALL_BASE_PREFIX:=$HOME}/.ghcup/env"
 
 # Wasmer
@@ -206,7 +192,18 @@ export PATH="/opt/homebrew/bin:$PATH"
 
 export LANG="en_US.UTF-8"
 
-eval "$(direnv hook zsh)"
+# Run direnv directly without regenerating its shell integration on startup.
+if (( $+commands[direnv] )); then
+    _direnv_hook() {
+        setopt localtraps
+        trap '' INT
+        eval "$("$_zf_direnv_bin" export zsh)"
+    }
+    _zf_direnv_bin=$commands[direnv]
+    # Refresh the environment before project-specific hooks run.
+    precmd_functions=(_direnv_hook ${precmd_functions:#_direnv_hook})
+    chpwd_functions=(_direnv_hook ${chpwd_functions:#_direnv_hook})
+fi
 
 # bun completions
 [ -s "$HOME/.bun/_bun" ] && source "$HOME/.bun/_bun"
@@ -217,8 +214,14 @@ export PATH="$BUN_INSTALL/bin:$PATH"
 
 export PATH="$HOME/.poetry/bin:$PATH"
 export PATH="/usr/local/opt/gnu-getopt/bin:$PATH"
-export PATH="/opt/homebrew/opt/openjdk/bin:$PATH"
+[[ -n $JAVA_HOME && -x $JAVA_HOME/bin/java ]] && path=("$JAVA_HOME/bin" $path)
 
-[ -f ~/.fzf.zsh ] && source ~/.fzf.zsh
+if [[ -r $_zf_brew/opt/fzf/shell/completion.zsh && -r $_zf_brew/opt/fzf/shell/key-bindings.zsh ]]; then
+    source "$_zf_brew/opt/fzf/shell/completion.zsh"
+    source "$_zf_brew/opt/fzf/shell/key-bindings.zsh"
+elif [[ -r ~/.fzf.zsh ]]; then
+    source ~/.fzf.zsh
+fi
 
-eval "$(mise activate zsh)"
+(( $+commands[mise] )) && eval "$(mise activate zsh)"
+source ~/.zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh

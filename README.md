@@ -14,10 +14,9 @@ stow urxvt
 stow extra
 ```
 
-setup oh-my-zsh/rbenv...
+Optional language managers
 
 ```
-setup-zsh
 setup-rbenv
 setup-nvm
 setup-git
@@ -71,14 +70,15 @@ ranger
 
 ## zsh
 
-```sh
-setup-zsh
-```
+Run `stow zsh` from the repository root and open a new shell. Native Zsh
+handles completion, vi mode and the asynchronous Git prompt. The two plugins
+below are included in the repository. Oh My Zsh is no longer required.
+
+On macOS, Homebrew installations of `openjdk`, `fzf` and `direnv` are detected
+automatically. An existing valid `JAVA_HOME` takes precedence.
 
 * [zsh-syntax-highlighting](https://github.com/zsh-users/zsh-syntax-highlighting)
 * [zsh-history-substring-search](https://github.com/zsh-users/zsh-history-substring-search)
-* [oh-my-zsh-powerline-theme](https://github.com/jeremyFreeAgent/oh-my-zsh-powerline-theme)
-* [oh-my-zsh](https://github.com/robbyrussell/oh-my-zsh)
 
 ## pentadactyl
 
