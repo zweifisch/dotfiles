@@ -1,20 +1,12 @@
 (blink-cursor-mode -1)
 
-;; (setq url-gateway-method 'socks)
-;; (setq socks-server '("Default server" "127.0.0.1" 13659 5))
-
 (setq initial-scratch-message ""
       inhibit-startup-message t
       visible-bell nil)
 
-;; dangerous
-(setq enable-local-variables :all)
-
 (ido-mode t)
 (setq ido-enable-flex-matching t)
 (add-to-list 'ido-ignore-buffers "*Messages*")
-
-(defalias 'yes-or-no-p 'y-or-n-p)
 
 (global-auto-revert-mode t)
 
@@ -28,23 +20,19 @@
 
 (set-face-attribute 'default nil :height 110)
 
-(setq auto-save-default nil)
-(setq make-backup-files nil)
-(setq create-lockfiles nil)
-
-;; (setq backup-directory-alist
-;;       `((".*" . ,temporary-file-directory)))
-;; (setq auto-save-file-name-transforms
-;;       `((".*" ,temporary-file-directory t)))
-
-;; (setq debug-on-error t)
-(setq debug-on-error nil)
+;; Keep recovery files private and outside the dotfiles checkout.
+(let ((dir (expand-file-name "~/.emacs-recovery/")))
+  (unless (file-directory-p dir)
+    (make-directory dir))
+  (set-file-modes dir #o700)
+  (setq backup-directory-alist `(("." . ,dir))
+        auto-save-file-name-transforms `((".*" ,dir t))
+        auto-save-list-file-prefix (expand-file-name ".saves-" dir)))
 
 (require 'uniquify)
 (setq uniquify-buffer-name-style 'forward)
 
-(require 'saveplace)
-(setq-default save-place t)
+(save-place-mode 1)
 
 (show-paren-mode 1)
 (setq-default tab-width 4)
@@ -62,47 +50,17 @@
 ;; Let evil-collection provide mode bindings when Evil loads.
 (setq evil-want-keybinding nil)
 (require 'package)
-;(add-to-list 'package-archives
-;             '("marmalade" . "http://marmalade-repo.org/packages/"))
-;; (add-to-list 'package-archives '("melpa" . "http://melpa.org/packages/") t)
-; (add-to-list 'package-archives
-;              '("org" . "http://orgmode.org/elpa/") t)
 (setq package-archives
       '(("melpa" . "https://melpa.org/packages/")
         ("gnu"   . "https://elpa.gnu.org/packages/")))
 
-;; (setq package-archives '(("gnu" . "http://mirrors.ustc.edu.cn/elpa/gnu/")
-;; 			 ("melpa" . "http://mirrors.ustc.edu.cn/elpa/melpa/")
-;; 			 ("nongnu" . "http://mirrors.ustc.edu.cn/elpa/nongnu/")))
+(unless (bound-and-true-p package--initialized)
+  (package-initialize))
 
-;; (add-to-list 'package-archives
-;;              '("melpa" . "http://melpa.org/packages/") t)
-;; (add-to-list 'package-archives
-;;              '("org" . "http://orgmode.org/elpa/") t)
-
-(package-initialize)
-
-(when (not package-archive-contents)
-  (package-refresh-contents))
-
-(defvar my-packages '(elm-mode
-                      use-package
-                      volatile-highlights
-                      know-your-http-well
-                      bison-mode
-                      ; ghc
-                      ; company-ghc
-                      guide-key))
-(dolist (p my-packages)
-  (when (not (package-installed-p p)) (package-install p)))
-
-;; smart-tab
-;; emms dired-sort auto-dictionnary
-;; autopair google-maps
-;; sr-speedbar typopunct
-
-
 (require 'use-package)
+(use-package elm-mode :ensure t :defer t)
+(use-package know-your-http-well :ensure t :defer t)
+(use-package bison-mode :ensure t :defer t)
 
 ; evil
 
@@ -161,14 +119,13 @@ then it takes a second \\[keyboard-quit] to abort the minibuffer."
 (defun zf/open-in-tmux ()
   "open current path in tmux"
   (interactive)
-  (shell-command-to-string
-   (format "tmux new-window -c %s" default-directory)))
+  (call-process "tmux" nil nil nil "new-window" "-c" default-directory))
 
 (defun zf/open-project-in-tmux ()
   "open current project in tmux"
   (interactive)
-  (shell-command-to-string
-   (format "tmux new-window -c %s" (vc-root-dir))))
+  (call-process "tmux" nil nil nil "new-window" "-c"
+                (or (vc-root-dir) (user-error "No project root"))))
 
 ; evil-leader
 (evil-leader/set-key
@@ -333,29 +290,11 @@ then it takes a second \\[keyboard-quit] to abort the minibuffer."
 (use-package ag :ensure t)
 
 ; python
-;; (use-package python-mode :ensure t)
-;; (use-package elpy
-;;   :ensure t
-;;   :config (elpy-enable))
-;; (setq python-shell-interpreter "ipython"
-;;       python-shell-interpreter-args ""
-;;       python-shell-prompt-regexp "In \\[[0-9]+\\]: "
-;;       python-shell-prompt-output-regexp "Out\\[[0-9]+\\]: "
-;;       python-shell-completion-setup-code
-;;       "from IPython.core.completerlib import module_completion"
-;;       python-shell-completion-module-string-code
-;;       "';'.join(module_completion('''%s'''))\n"
-;;       python-shell-completion-string-code
-;;       "';'.join(get_ipython().Completer.all_completions('''%s'''))\n")
-
-; python
 (evil-define-key 'visual python-mode-map
   (kbd "RET") 'python-shell-send-region)
 
 (evil-define-key 'normal python-mode-map
   "gs" 'python-shell-switch-to-shell)
-
-(add-hook 'python-mode-hook 'flycheck-mode)
 
 ; shell
 (add-hook 'shell-mode-hook 'ansi-color-for-comint-mode-on)
@@ -481,15 +420,6 @@ then it takes a second \\[keyboard-quit] to abort the minibuffer."
 ;; (use-package elixir-mode
 ;;   :ensure t)
 
-(use-package lsp-mode
-  :ensure t
-  :commands (lsp lsp-deferred)
-  :hook ((elixir-mode . lsp-deferred))
-  :custom
-  (lsp-elixir-server-command '("~/.elixir-ls/release/language_server.sh"))
-  (lsp-elixir-mix-env "dev")
-  (lsp-keymap-prefix "C-c l"))
-
 ;; (add-hook 'elixir-mode-hook
 ;;           (lambda ()
 ;;             (add-hook 'before-save-hook #'elixir-format nil t)))
@@ -582,8 +512,8 @@ then it takes a second \\[keyboard-quit] to abort the minibuffer."
 (load custom-file t)
 
 
-(require 'volatile-highlights)
-(volatile-highlights-mode t)
+(use-package volatile-highlights :ensure t
+  :config (volatile-highlights-mode 1))
 
 (use-package perspective
   :ensure t
@@ -667,8 +597,6 @@ then it takes a second \\[keyboard-quit] to abort the minibuffer."
 ;; (add-hook 'haskell-mode-hook 'company-mode)
 
 
-;; (setq guide-key/guide-key-sequence t)
-;; (guide-key-mode 1)
 
 
 (evil-set-initial-state 'image-mode 'emacs)
@@ -706,7 +634,8 @@ then it takes a second \\[keyboard-quit] to abort the minibuffer."
 
 
 (add-to-list 'load-path "~/.el")
-(require 'org-conf)
+(let ((load-prefer-newer t))
+  (require 'org-conf))
 ; (require 'mu4e-conf)
 ; (require 'scheme-conf)
 (require 'theme-conf)
@@ -797,8 +726,6 @@ then it takes a second \\[keyboard-quit] to abort the minibuffer."
 (use-package graphviz-dot-mode :ensure t)
 (define-key graphviz-dot-mode-map (kbd "C-c C-c") 'graphviz-dot-preview)
 
-(use-package focus :ensure t)
-
 (use-package flycheck
   :ensure t
   :hook (prog-mode . flycheck-mode))
@@ -823,28 +750,20 @@ then it takes a second \\[keyboard-quit] to abort the minibuffer."
 
 
 (use-package lsp-mode
-  :config
-  (setq lsp-idle-delay 0.5
-        lsp-enable-symbol-highlighting t
-        lsp-enable-snippet nil  ;; Not supported by company capf, which is the recommended company backend
-        lsp-pyls-plugins-flake8-enabled t)
-  (lsp-register-custom-settings
-   '(("pyls.plugins.pyls_mypy.enabled" t t)
-     ("pyls.plugins.pyls_mypy.live_mode" nil t)
-     ("pyls.plugins.pyls_black.enabled" t t)
-     ("pyls.plugins.pyls_isort.enabled" t t)
-
-     ;; Disable these as they're duplicated by flake8
-     ("pyls.plugins.pycodestyle.enabled" nil t)
-     ("pyls.plugins.mccabe.enabled" nil t)
-     ("pyls.plugins.pyflakes.enabled" nil t)))
-  :hook
-  ((python-mode . lsp)
-   (lsp-mode . lsp-enable-which-key-integration))
+  :ensure t
+  :commands (lsp lsp-deferred)
+  :hook ((elixir-mode . lsp-deferred)
+         (go-mode . lsp-deferred)
+         (lsp-mode . lsp-enable-which-key-integration))
+  :custom
+  (lsp-elixir-server-command (list (expand-file-name "~/.elixir-ls/release/language_server.sh")))
+  (lsp-elixir-mix-env "dev")
+  (lsp-keymap-prefix "C-c l")
+  (lsp-idle-delay 0.5)
+  (lsp-enable-symbol-highlighting t)
+  (lsp-enable-snippet nil)
   :bind (:map evil-normal-state-map
               ("gh" . lsp-describe-thing-at-point)))
-
-(setq lsp-deferred t)  ; Defer LSP server start until a Python file is opened
 
 (use-package lsp-ui
   :config (setq lsp-ui-sideline-show-hover t
@@ -895,26 +814,26 @@ then it takes a second \\[keyboard-quit] to abort the minibuffer."
 
 ;; golang
 
+(defun zf/setup-go ()
+  (setq-local company-backends (cons 'company-go (remove 'company-go company-backends)))
+  (setq-local gofmt-command "goimports")
+  (add-hook 'before-save-hook #'gofmt-before-save nil t)
+  (go-eldoc-setup))
+
 (use-package go-mode
   :ensure t
-  :config (progn
-            (add-to-list (make-local-variable 'company-backends) 'company-go)
-            (setq gofmt-command "goimports")
-            (add-hook 'before-save-hook 'gofmt-before-save)
-            (go-eldoc-setup)
-            
-            (evil-define-key 'normal go-mode-map
-              "gd" 'godef-jump
-              "gD" 'godef-jump-other-window
-              "K" 'godef-describe)
-            (evil-define-key 'normal godoc-mode-map
-              "q" 'quit-window
-              "g?" 'describe-mode)))
+  :hook (go-mode . zf/setup-go)
+  :config
+  (evil-define-key 'normal go-mode-map
+    "gd" 'godef-jump
+    "gD" 'godef-jump-other-window
+    "K" 'godef-describe)
+  (evil-define-key 'normal godoc-mode-map
+    "q" 'quit-window
+    "g?" 'describe-mode))
 
 (use-package go-eldoc :ensure t)
 (use-package company-go :ensure t)
-;; go install golang.org/x/tools/gopls@latest
-(add-hook 'go-mode-hook #'lsp-deferred)
 (add-hook 'go-mode-hook #'yas-minor-mode)
 
 
@@ -931,8 +850,6 @@ then it takes a second \\[keyboard-quit] to abort the minibuffer."
                                 (if edebug-mode
                                     (evil-emacs-state)
                                   (evil-normal-state))))
-
-(use-package pyenv-mode :ensure t)
 
 (use-package avy :ensure t)
 
@@ -1091,11 +1008,11 @@ then it takes a second \\[keyboard-quit] to abort the minibuffer."
   (interactive)
   (save-excursion
     (let ((url (read-string "url: " (thing-at-point 'url))))
+      (unless (string-match-p "\\`https?://" url)
+        (user-error "Expected an HTTP or HTTPS URL"))
       (end-of-line)
-      (open-line 1)
-      (next-line 1)
-      (insert
-       (shell-command-to-string (format "w3m -dump '%s'" url))))))
+      (newline)
+      (call-process "w3m" nil t nil "-dump" url))))
 
 (use-package ansible-doc :ensure t)
 
@@ -1141,8 +1058,8 @@ then it takes a second \\[keyboard-quit] to abort the minibuffer."
   (interactive)
   (tide-setup)
   (flycheck-mode +1)
-  (setq flycheck-check-syntax-automatically '(save mode-enabled))
-  (setq typescript-indent-level
+  (setq-local flycheck-check-syntax-automatically '(save mode-enabled))
+  (setq-local typescript-indent-level
         (or (plist-get (tide-tsfmt-options) ':indentSize) 2))
   (eldoc-mode +1)
   (tide-hl-identifier-mode +1)
@@ -1291,13 +1208,12 @@ path."
   (interactive)
   (mapc 'kill-buffer 
         (delq (current-buffer) 
-              (remove-if-not 'buffer-file-name (buffer-list)))))
+              (cl-remove-if-not #'buffer-file-name (buffer-list)))))
 
 (defun zf/kill-buffers (regexp)
   "Kill buffers matching REGEXP without asking for confirmation."
   (interactive "sKill buffers matching this regular expression: ")
-  (flet ((kill-buffer-ask (buffer) (kill-buffer buffer)))
-    (kill-matching-buffers regexp)))
+  (kill-matching-buffers regexp nil t))
 
 (use-package plantuml-mode :ensure t
   :config (progn
@@ -1372,10 +1288,11 @@ path."
 
 (setq vterm-enable-manipulate-selection-data-by-osc52 t)
 
-(dolist (range '((#x2722 . #x273D)   ; ✢ ✳ ✶ ✻ ✽ spinner
-                 (#x23BF . #x23BF)   ; ⎿
-                 (#x23FA . #x23FA))) ; ⏺
-  (set-fontset-font t range "Menlo"))
+(when (display-graphic-p)
+  (dolist (range '((#x2722 . #x273D)   ; ✢ ✳ ✶ ✻ ✽ spinner
+                   (#x23BF . #x23BF)   ; ⎿
+                   (#x23FA . #x23FA))) ; ⏺
+    (set-fontset-font t range "Menlo")))
 
 (add-to-list 'face-font-rescale-alist '("Arial Unicode MS" . 0.85))
 

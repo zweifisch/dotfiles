@@ -38,35 +38,7 @@ _zf_emacs_chpwd() {
     return 0
 }
 
-# Track nested projects so leaving a child restores its parent's version.
-typeset -ga _zf_node_roots _zf_node_versions
-_zf_node_chpwd() {
-    (( $+functions[nvm] )) || return 0
-    local previous root
-    while (( $#_zf_node_roots )); do
-        root=${_zf_node_roots[-1]}
-        [[ $PWD == "$root" || $PWD == "$root"/* ]] && break
-        previous=${_zf_node_versions[-1]}
-        if [[ $previous == none ]]; then
-            nvm deactivate --silent || return 0
-        else
-            nvm use --silent "$previous" || return 0
-        fi
-        _zf_node_roots[-1]=()
-        _zf_node_versions[-1]=()
-    done
-    if [[ -f .nvmrc && -r .nvmrc && $PWD != "${_zf_node_roots[-1]}" ]]; then
-        previous=$(nvm current) || return 0
-        if nvm use; then
-            _zf_node_versions+=("$previous")
-            _zf_node_roots+=("$PWD")
-        fi
-    fi
-    return 0
-}
-
 autoload -Uz add-zsh-hook
 add-zsh-hook chpwd _zf_python_chpwd
 add-zsh-hook chpwd _zf_env_chpwd
 add-zsh-hook chpwd _zf_emacs_chpwd
-add-zsh-hook chpwd _zf_node_chpwd

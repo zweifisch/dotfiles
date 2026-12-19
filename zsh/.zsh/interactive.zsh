@@ -1,6 +1,21 @@
 autoload -Uz compinit add-zsh-hook edit-command-line
-# Keep compinit's permission checks and a separate dump for each Zsh version.
-compinit -i -d "${ZDOTDIR:-$HOME}/.zcompdump-native-$ZSH_VERSION"
+# compinit sources the dump as shell code. Keep it in a private directory.
+() {
+    local cache="${ZDOTDIR:-$HOME}/.zsh-cache" old_mask=$(umask)
+    {
+        umask 077
+        [[ -d $cache ]] || command mkdir -m 700 -- "$cache"
+        local -A info
+        if [[ -d $cache && -O $cache && ! -L $cache ]] &&
+           zmodload -F zsh/stat b:zstat && zstat -H info "$cache" && (( !(info[mode] & 8#77) )); then
+            compinit -i -d "$cache/zcompdump-$ZSH_VERSION"
+        else
+            compinit -i -D
+        fi
+    } always {
+        umask "$old_mask"
+    }
+}
 zstyle ':completion:*' menu select
 zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}'
 setopt auto_cd auto_pushd pushd_ignore_dups pushd_silent extended_history hist_expire_dups_first

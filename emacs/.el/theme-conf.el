@@ -28,42 +28,10 @@
 (setq projectile-mode-line '(:eval (format " [%s]" (projectile-project-name))))
 
 
-;; (when (member "DejaVu Sans Mono" (font-family-list))
-;;   (set-face-attribute 'default nil :font "DejaVu Sans Mono-10"))
-
-;; (set-face-attribute 'default nil :font "")
-
-;; (set-default-font "DejaVu Sans Mono-10")
-;; (set-fontset-font nil 'chinese-gbk '"WenQuanYi Micro Hei Mono-12")
-
-;; (set-face-attribute 'default nil :font "Hack")
-;;  (set-face-attribute 'default nil :font "Fantasque Sans Mono-10")
-
-(set-face-attribute 'default nil :font "Fira Code-12" :weight 'Normal)
-
-;; (set-fontset-font nil 'chinese-gbk '"WenQuanYi Micro Hei Mono-12")
-
-(dolist (charset '(kana han symbol cjk-misc bopomofo))
-  (set-fontset-font (frame-parameter nil 'font)
-                    charset (font-spec :family "WenQuanYi Micro Hei Mono-10"
-                                       :size 10)))
-
-(dolist (charset '(kana han symbol cjk-misc bopomofo))
-  (set-fontset-font (frame-parameter nil 'font)
-                    charset (font-spec
-                             ;; :family "华文黑体"
-                             :size 11)))
-
-;; (set-frame-font "Hack-10")
-
-;; (set-face-attribute 'default nil :font "Input Mono Light 11" :weight 'Thin)
-
-;; (set-face-attribute 'default nil :font "Source Code Pro 10")
-
-;; (use-package powerline :ensure t)
-;; (setq powerline-default-separator 'wave)
-;; (powerline-default-theme)
-
-;; (require 'mode-line-conf)
+(when (display-graphic-p)
+  (set-face-attribute 'default nil :font "Fira Code-12" :weight 'normal)
+  (dolist (charset '(kana han symbol cjk-misc bopomofo))
+    (set-fontset-font t charset (font-spec :family "WenQuanYi Micro Hei Mono"
+                                           :size 11))))
 
 (provide 'theme-conf)

@@ -40,84 +40,18 @@ export VIDIR_EDITOR_ARGS='-c :set nolist | :set ft=vidir-ls'
 
 export ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE='fg=7'
 
-# export ANDROID_HOME=$HOME/.android-sdk-linux
-
-
-pathes=(
-$HOME/.bin
-$HOME/.local/bin
-$HOME/.cabal/bin
-${ANDROID_HOME:+$ANDROID_HOME/tools}
-${ANDROID_HOME:+$ANDROID_HOME/platform-tools}
-$HOME/.kotlinc/bin
-$HOME/.gradle/bin
-$HOME/.cask/bin
-$HOME/.swift/usr/bin
-$HOME/Library/Python/3.7/bin
-$HOME/.deno/bin
-)
-
-for p in $pathes; do
-	if [ -d $p ]; then
-		export PATH=$p:$PATH
-	fi
-done
-
-if [ -d $HOME/.rbenv/bin ]; then
-	export PATH=$HOME/.rbenv/bin:$PATH
-	if [[ -x $(which rbenv) ]]; then
-		eval "$(rbenv init -)"
-	fi
-fi
-
-if [ -d $HOME/.pyenv ]; then
-	export PYENV_ROOT="$HOME/.pyenv"
-	export PATH="$PYENV_ROOT/bin:$PATH"
-	eval "$(pyenv init -)"
-fi
-
-export NVM_DIR="$HOME/.nvm"
-if [ -f "$NVM_DIR/nvm.sh" ]; then
-    # Keep Node and npm-installed executables available to scripts before nvm loads.
-    () {
-        local version
-        local -a matches
-        if [[ $NVM_BIN != "$NVM_DIR"/versions/node/*/bin || ${commands[node]} != "$NVM_BIN/node" ]]; then
-            [[ -r $NVM_DIR/alias/default ]] && version=$(<"$NVM_DIR/alias/default")
-            # Let NVM resolve symbolic aliases and ambiguous versions itself.
-            if [[ $version == v<-> ]]; then
-                matches=("$NVM_DIR"/versions/node/"$version".*/bin/node(N*))
-            fi
-            if (( $#matches != 1 )); then
-                source "$NVM_DIR/nvm.sh"
-                return
-            fi
-            export NVM_BIN=${matches[1]:h}
-            export NVM_INC=${NVM_BIN:h}/include/node
-            path=("$NVM_BIN" $path)
-        fi
-        nvm() {
-            unfunction nvm
-            source "$NVM_DIR/nvm.sh" --no-use || return
-            nvm "$@"
-        }
-    }
-fi
-
-if [ -f $HOME/.gvm/scripts/gvm ]; then
-    source $HOME/.gvm/scripts/gvm
-fi
-
-if [ -f $HOME/.ppa ]; then
-    uname -a | grep -i ubuntu > /dev/null && source $HOME/.ppa
-fi
+() {
+    local dir
+    for dir in "$HOME"/{.bin,.local/bin,.cabal/bin,.kotlinc/bin,.gradle/bin,.cask/bin,.swift/usr/bin,.deno/bin} \
+               ${ANDROID_HOME:+"$ANDROID_HOME/tools"} ${ANDROID_HOME:+"$ANDROID_HOME/platform-tools"}; do
+        [[ -d $dir ]] && path=("$dir" $path)
+    done
+}
 
 # OPAM configuration
 if [ -f $HOME/.opam/opam-init/init.zsh ]; then
     source $HOME/.opam/opam-init/init.zsh
 fi
-
-export ELM_HOME=${NODE_PATH//:/}/elm/share
 
 source $HOME/.zsh-alias
 
@@ -170,11 +104,12 @@ if (( ! $+_comps[kubectl] && $+commands[kubectl] )); then
     compdef _load_kubectl_completion kubectl
 fi
 
-export PATH="$HOME/.yarn/bin:$HOME/.config/yarn/global/node_modules/.bin:$HOME/.luarocks/bin:$PATH"
-
-# export ZPLUG_HOME=/usr/local/opt/zplug
-# source $ZPLUG_HOME/init.zsh
-
+() {
+    local dir
+    for dir in "$HOME"/{.luarocks/bin,.config/yarn/global/node_modules/.bin,.yarn/bin}; do
+        [[ -d $dir ]] && path=("$dir" $path)
+    done
+}
 
 [[ -r ~/.nix-profile/etc/profile.d/nix.sh ]] && source ~/.nix-profile/etc/profile.d/nix.sh
 
@@ -184,11 +119,6 @@ if [[ -d $HOME/.local/share/pnpm ]]; then
 fi
 
 [ -f "${GHCUP_INSTALL_BASE_PREFIX:=$HOME}/.ghcup/env" ] && source "${GHCUP_INSTALL_BASE_PREFIX:=$HOME}/.ghcup/env"
-
-# Wasmer
-# export WASMER_DIR="$HOME/.wasmer"
-# [ -s "$WASMER_DIR/wasmer.sh" ] && source "$WASMER_DIR/wasmer.sh"
-# . "$HOME/.wasmedge/env"
 
 export LANG="en_US.UTF-8"
 
@@ -205,22 +135,22 @@ if (( $+commands[direnv] )); then
     chpwd_functions=(_direnv_hook ${chpwd_functions:#_direnv_hook})
 fi
 
-# bun completions
-[ -s "$HOME/.bun/_bun" ] && source "$HOME/.bun/_bun"
+if [[ -d $HOME/.bun/bin ]]; then
+    export BUN_INSTALL="$HOME/.bun"
+    path=("$BUN_INSTALL/bin" $path)
+    [[ -s $BUN_INSTALL/_bun ]] && source "$BUN_INSTALL/_bun"
+fi
 
-# Bun
-export BUN_INSTALL="$HOME/.bun"
-export PATH="$BUN_INSTALL/bin:$PATH"
-
-export PATH="$HOME/.poetry/bin:$PATH"
-export PATH="/usr/local/opt/gnu-getopt/bin:$PATH"
+[[ -d $_zf_brew/opt/gnu-getopt/bin ]] && path=("$_zf_brew/opt/gnu-getopt/bin" $path)
 [[ -n $JAVA_HOME && -x $JAVA_HOME/bin/java ]] && path=("$JAVA_HOME/bin" $path)
 
-if [[ -r $_zf_brew/opt/fzf/shell/completion.zsh && -r $_zf_brew/opt/fzf/shell/key-bindings.zsh ]]; then
-    source "$_zf_brew/opt/fzf/shell/completion.zsh"
-    source "$_zf_brew/opt/fzf/shell/key-bindings.zsh"
-elif [[ -r ~/.fzf.zsh ]]; then
-    source ~/.fzf.zsh
+if [[ -o zle && -t 0 ]]; then
+    if [[ -r $_zf_brew/opt/fzf/shell/completion.zsh && -r $_zf_brew/opt/fzf/shell/key-bindings.zsh ]]; then
+        source "$_zf_brew/opt/fzf/shell/completion.zsh"
+        source "$_zf_brew/opt/fzf/shell/key-bindings.zsh"
+    elif [[ -r ~/.fzf.zsh ]]; then
+        source ~/.fzf.zsh
+    fi
 fi
 
 (( $+commands[mise] )) && eval "$(mise activate zsh)"

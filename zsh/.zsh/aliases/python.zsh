@@ -1,11 +1,5 @@
-init-venv2(){
-    virtualenv -p $(which python2) --no-site-packages ./.venv
-    activate-venv
-}
-
-init-venv(){
-    virtualenv -p $(which python3) --no-site-packages ./.venv
-    activate-venv
+init-venv() {
+    python3 -m venv .venv && activate-venv
 }
 
 activate-venv() {

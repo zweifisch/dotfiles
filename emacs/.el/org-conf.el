@@ -88,7 +88,7 @@
 (setq org-edit-src-content-indentation 0
       org-src-tab-acts-natively t
       org-src-fontify-natively t
-      org-confirm-babel-evaluate nil)
+      org-confirm-babel-evaluate t)
 
 (setq org-image-actual-width nil)
 
@@ -183,7 +183,7 @@
       org-html-head-include-scripts nil
       org-html-head "<link rel=\"stylesheet\" type=\"text/css\" href=\"markdown.css\" />")
 
-(setq org-export-babel-evaluate nil)
+(setq org-export-use-babel nil)
 
 (add-hook 'org-mode-hook (lambda ()
                            (org-indent-mode)))
