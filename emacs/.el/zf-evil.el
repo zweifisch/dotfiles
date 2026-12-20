@@ -10,7 +10,7 @@
 (use-package evil-god-state :ensure t)
 
 (use-package evil-collection :ensure t)
-(evil-collection-init 'vterm)
+(evil-collection-init '(dired vterm))
 
 (evil-leader/set-leader "|")
 (global-evil-leader-mode 1)
@@ -107,9 +107,7 @@ then it takes a second \\[keyboard-quit] to abort the minibuffer."
   "c" 'org-capture
   "s" 'magit-status
   "a" 'avy-goto-word-or-subword-1
-  ;; "v" 'wg-switch-to-workgroup
-  ;; "V" 'zf/project-perspective
-  "v" 'persp-switch
+  "v" 'zf/switch-open-project
   "V" 'project-switch-project
   ;; "m" 'mu4e
   "d" 'dictionary-search
@@ -133,7 +131,7 @@ then it takes a second \\[keyboard-quit] to abort the minibuffer."
 (global-set-key (kbd "C-a t") 'shpool-toggle-popup)
 (global-set-key (kbd "C-a s") 'shpool-scratch)
 (global-set-key (kbd "C-a S") 'shpool-scratch-new)
-(global-set-key (kbd "C-a c") 'zf/project-perspective)
+(global-set-key (kbd "C-a c") 'project-switch-project)
 (global-set-key (kbd "C-a ,") 'persp-rename)
 (global-set-key (kbd "C-a x") 'persp-kill)
 (global-set-key (kbd "C-a l") 'evil-window-right)

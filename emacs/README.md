@@ -16,7 +16,8 @@ Keep .emacs.d/elpa, tree-sitter binaries and custom.el machine-local.
 | \| b / \| B | Switch project buffers / all buffers |
 | \| r / \| R | Recent project files / all recent files |
 | \| g / \| G | Project search / ripgrep |
-| \| V | Switch projects |
+| \| v | Resume an open project or Perspective workspace |
+| \| V / C-a c | Choose from saved projects and open or restore a workspace |
 | \| e / \| E | Project / global shpool picker |
 | C-a e / C-a E | Open the corresponding picker in a popup |
 | gd / gD / gr / gb | Definition / other window / references / back in Eglot |

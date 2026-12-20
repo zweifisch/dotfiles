@@ -1,7 +1,7 @@
 ;;; zf-project.el --- Project navigation -*- lexical-binding: t; -*-
 
 (require 'project)
-(setq project-switch-commands #'project-dired)
+(setq project-switch-commands #'zf/open-project-perspective)
 (defvar zf/git-grep-p t)
 
 (defun zf/use-git-grep ()
@@ -32,10 +32,52 @@
                                       (memq buf buffers))) (buffer-list))
          (other-buffer)))))
 
-(defun zf/project-perspective (dir)
-  "Open DIR in its own Perspective."
-  (interactive (list (project-prompt-project-dir)))
-  (persp-switch (file-name-nondirectory (directory-file-name dir)))
-  (dired dir))
+(defun zf/project-workspace-name (root)
+  "Use a short name unless another saved project has the same basename."
+  (let* ((dir (directory-file-name (abbreviate-file-name root)))
+         (name (file-name-nondirectory dir)))
+    (if (or (equal name persp-initial-frame-name)
+            (seq-some (lambda (other)
+                        (let ((path (directory-file-name other)))
+                          (and (equal name (file-name-nondirectory path))
+                               (not (equal dir (abbreviate-file-name path))))))
+                      (project-known-project-roots)))
+        dir
+      name)))
+
+(defun zf/open-project-perspective ()
+  "Restore the selected project's workspace, opening Dired on first visit."
+  (interactive)
+  (let* ((root (project-root (project-current t)))
+         (name (zf/project-workspace-name root))
+         (existing (member name (persp-names))))
+    (persp-switch name)
+    (unless existing (dired root))))
+
+(defun zf/switch-open-project ()
+  "Switch to a workspace or a project with an open file or Dired buffer."
+  (interactive)
+  (let ((names (persp-names))
+        (seen (make-hash-table :test #'equal))
+        projects)
+    ;; Include projects opened directly, without going through project-switch-project.
+    (dolist (buf (buffer-list))
+      (with-current-buffer buf
+        (when (and (or buffer-file-name (derived-mode-p 'dired-mode))
+                   default-directory (not (file-remote-p default-directory))
+                   (not (gethash default-directory seen)))
+          (puthash default-directory t seen)
+          (when-let* ((project (project-current nil default-directory))
+                      (root (project-root project))
+                      (name (zf/project-workspace-name root)))
+            (unless (or (member name names) (assoc name projects))
+              (push (cons name buf) projects))))))
+    (let* ((last (persp-last))
+           (choice (completing-read "Open project or workspace: "
+                                    (append names (mapcar #'car projects))
+                                    nil nil nil nil (and last (persp-name last))))
+           (buffer (cdr (assoc choice projects))))
+      (persp-switch choice)
+      (when (buffer-live-p buffer) (switch-to-buffer buffer)))))
 
 (provide 'zf-project)
