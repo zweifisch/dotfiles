@@ -1,3 +1,4 @@
+;;; misc-conf.el  -*- lexical-binding: nil; -*-
 
 (defun copy-file-name-to-clipboard ()
   "Copy the current buffer file name to the clipboard."
@@ -63,18 +64,12 @@
 (define-key process-menu-mode-map (kbd "k") 'kill-process-at-point)
 (define-key process-menu-mode-map (kbd "i") 'info-process-at-point)
 
-(defun helm-do-grep-recursive (&optional non-recursive)
-  "Like `helm-do-grep', but greps recursively by default."
-  (interactive "P")
-  (let* ((current-prefix-arg (not non-recursive))
-         (helm-current-prefix-arg non-recursive))
-    (call-interactively 'helm-do-grep)))
+(defalias 'helm-do-grep-recursive #'consult-ripgrep)
 
-(defun helm-collections()
+(defun helm-collections ()
   (interactive)
-  (helm :sources (helm-source-org-headings-for-files '("~/.org/collect.org"))
-        :candidate-number-limit 99999
-        :buffer "*helm org collections*"))
+  (find-file "~/.org/collect.org")
+  (consult-org-heading))
 
 ;; delete geiser-debug.elc
 (defun geiser-eval-print-last-sexp ()
@@ -110,7 +105,7 @@
 (defun gradle-gdx-android ()
   (interactive)
   (with-current-buffer (get-buffer-create "*gradle output*")
-    (setq default-directory (projectile-project-root))
+    (setq default-directory (project-root (project-current t)))
     (pop-to-buffer (current-buffer))
     (erase-buffer)
     (start-process "gradle" (current-buffer) "sh" "-c" "./gradlew android:installDebug" "android:run")))

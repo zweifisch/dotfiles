@@ -1,4 +1,4 @@
-;;; ob-forth.el --- org-babel functions for go evaluation
+;;; ob-forth.el --- org-babel functions for go evaluation  -*- lexical-binding: nil; -*-
 
 ;; Copyright (C) 2021 Feng Zhou
 

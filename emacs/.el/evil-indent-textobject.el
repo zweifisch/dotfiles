@@ -1,4 +1,4 @@
-;;; evil-indent-textobject.el --- evil textobjects based on indentation
+;;; evil-indent-textobject.el --- evil textobjects based on indentation -*- lexical-binding: nil; -*-
 
 ;; Copyright (C) 2013 Michael Markert
 ;; Author: Michael Markert <markert.michael@gmail.com>

@@ -1,5 +1,6 @@
+;;; theme-conf.el  -*- lexical-binding: t; -*-
 
-(use-package helm-themes :ensure t)
+
 ;; (use-package zenburn-theme :ensure t)
 ;; (use-package color-theme-sanityinc-tomorrow :ensure t)
 
@@ -23,10 +24,19 @@
   ;; (kaolin-treemacs-theme)
   )
 
-(load-theme 'spacemacs-dark t)
-
-(setq projectile-mode-line '(:eval (format " [%s]" (projectile-project-name))))
-
+(load-theme 'spacemacs-dark t t)
+;; Org inherits outline faces. Older Spacemacs themes also inherit in
+;; the opposite direction, which Emacs 31 rejects on graphical frames.
+(let ((settings (get 'spacemacs-dark 'theme-settings)))
+  (dotimes (index 8)
+    (let* ((level (1+ index))
+           (outline (intern (format "outline-%d" level)))
+           (org (intern (format "org-level-%d" level)))
+           (target (seq-find (lambda (entry) (eq (nth 1 entry) outline)) settings))
+           (spec (seq-find (lambda (entry) (eq (nth 1 entry) org)) settings)))
+      (when (and spec (eq (plist-get (cadar (nth 3 target)) :inherit) org))
+        (setf (nth 3 target) (nth 3 spec))))))
+(enable-theme 'spacemacs-dark)
 
 (when (display-graphic-p)
   (set-face-attribute 'default nil :font "Fira Code-12" :weight 'normal)

@@ -1,4 +1,4 @@
-;;; ob-ansible.el --- ansible ad-hoc commands in org-mode babel
+;;; ob-ansible.el --- ansible ad-hoc commands in org-mode babel  -*- lexical-binding: nil; -*-
 
 ;; Copyright (C) 2015 ZHOU Feng
 

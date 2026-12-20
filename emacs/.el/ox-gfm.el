@@ -1,4 +1,4 @@
-;;; ox-gfm.el --- Github Flavored Markdown Back-End for Org Export Engine
+;;; ox-gfm.el --- Github Flavored Markdown Back-End for Org Export Engine  -*- lexical-binding: nil; -*-
 
 ;; Copyright (C) 2014-2017 Lars Tveito
 

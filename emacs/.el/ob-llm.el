@@ -1,3 +1,4 @@
+;;; ob-llm.el -*- lexical-binding: nil; -*-
 (require 'org)
 (require 'ob)
 (require 'json)

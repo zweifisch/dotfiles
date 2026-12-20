@@ -1,3 +1,4 @@
+;;; ob-shell.el  -*- lexical-binding: nil; -*-
 (defgroup ob-shell nil
   "org-mode blocks for shell script"
   :group 'org)
@@ -48,7 +49,7 @@
          (tmp-files (-map 'ob-shell-block-to-file (-map 'cadr files))))
     (if files
         (s-replace-all
-         (-zip (-map 'car files) tmp-files) body)
+         (-zip-pair (-map 'car files) tmp-files) body)
       body)))
 
 (provide 'ob-shell)

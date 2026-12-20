@@ -1,3 +1,4 @@
+;;; org-conf.el  -*- lexical-binding: nil; -*-
 
 ; (use-package org :ensure org-plus-contrib)
 (use-package ob-http :ensure t)

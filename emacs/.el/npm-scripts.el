@@ -1,3 +1,4 @@
+;;; npm-scripts.el  -*- lexical-binding: nil; -*-
 
 (defun npm-test ()
   "npm test"

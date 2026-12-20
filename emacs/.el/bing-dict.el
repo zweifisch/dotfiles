@@ -1,4 +1,4 @@
-;;; bing-dict.el --- english <-> chinese dictinary using the bing online dictionary http://bing.com/dict/
+;;; bing-dict.el --- english <-> chinese dictinary using the bing online dictionary http://bing.com/dict/  -*- lexical-binding: nil; -*-
 
 ;; Copyright (C) 2015 ZHOU Feng
 

@@ -1,4 +1,4 @@
-;;; ob-alda.el --- org-babel functions for alda evaluation
+;;; ob-alda.el --- org-babel functions for alda evaluation  -*- lexical-binding: nil; -*-
 
 ;; Copyright (C) 2021 Feng Zhou
 

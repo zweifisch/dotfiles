@@ -1,4 +1,4 @@
-;;; ob-go.el --- org-babel functions for go evaluation
+;;; ob-go.el --- org-babel functions for go evaluation  -*- lexical-binding: nil; -*-
 
 ;; Copyright (C) 2018 Feng Zhou
 

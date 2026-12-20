@@ -187,7 +187,7 @@ With PREFIX, offer only matching sessions and prompt for the suffix."
          (labels (lambda (row) (shpool--label row prefix)))
          (names (mapcar labels sessions))
          (annotate (lambda (name)
-                     (when-let ((row (cl-find name sessions :key labels :test #'equal)))
+                     (when-let* ((row (cl-find name sessions :key labels :test #'equal)))
                        (concat "  " (propertize (nth 2 row) 'face 'shadow)))))
          (group (lambda (name transform)
                   (cond (transform name)
@@ -216,12 +216,11 @@ For example, ((\"~/src/api\" . \"work-api\")).  Omit the trailing colon."
 (defun shpool--project-root ()
   "Return the local project root, or nil outside a local project."
   (unless (file-remote-p default-directory)
-    (or (and (fboundp 'projectile-project-root) (projectile-project-root))
-        (when-let ((project (project-current))) (project-root project)))))
+    (when-let* ((project (project-current))) (project-root project))))
 
 (defun shpool--project-prefix (&optional directory)
   "Return the prefix for DIRECTORY or the current project, including colon."
-  (when-let ((root (or directory (shpool--project-root))))
+  (when-let* ((root (or directory (shpool--project-root))))
     (let* ((dir (directory-file-name (expand-file-name root)))
            (alias (cl-loop for (path . id) in shpool-project-aliases
                            when (equal dir (directory-file-name (expand-file-name path)))
@@ -264,7 +263,6 @@ For example, ((\"~/src/api\" . \"work-api\")).  Omit the trailing colon."
 (defvar shpool--agent-states (make-hash-table :test #'equal)
   "Agent state per session name: \"running\" or \"done\".")
 
-(declare-function projectile-relevant-known-projects "ext:projectile" ())
 
 (defun shpool--assign (name prefix)
   "Assign NAME to PREFIX, or make it global for nil."
@@ -296,9 +294,7 @@ For example, ((\"~/src/api\" . \"work-api\")).  Omit the trailing colon."
 (defun shpool-move-to-project (name &optional directory)
   "Associate NAME with DIRECTORY without changing the running shell."
   (interactive (list (or shpool--session-name (shpool--read-name "Move shell: " t))))
-  (let* ((roots (if (fboundp 'projectile-relevant-known-projects)
-                    (projectile-relevant-known-projects)
-                  (project-known-project-roots)))
+  (let* ((roots (project-known-project-roots))
          (root (or directory (completing-read "Move to project: " roots nil t))))
     (when (equal root "") (user-error "Select a project"))
     (shpool--assign name (shpool--project-prefix root))))
@@ -336,7 +332,7 @@ For example, ((\"~/src/api\" . \"work-api\")).  Omit the trailing colon."
 Called by vterm (OSC 51;E, see `vterm-eval-cmds') when an agent hook
 prints the message to its terminal.  A \"done\" in the selected window is
 already seen, so it is not kept."
-  (when-let ((name shpool--session-name))
+  (when-let* ((name shpool--session-name))
     (shpool--set-agent-state
      name
      (unless (and (equal state "done")
@@ -362,7 +358,7 @@ already seen, so it is not kept."
 
 (defun shpool--allow-detach ()
   "Let Emacs close the local attach process without prompting."
-  (when-let ((process (get-buffer-process (current-buffer))))
+  (when-let* ((process (get-buffer-process (current-buffer))))
     (set-process-query-on-exit-flag process nil)))
 
 ;; Apply the same policy to existing attachments when reloading shpool.el.
@@ -403,7 +399,7 @@ buffer appears is set by `shpool-display-buffer-action'."
 (defun shpool-project ()
   "Attach or create by short name in this project, falling back to `shpool'."
   (interactive)
-  (if-let ((prefix (shpool--project-prefix)))
+  (if-let* ((prefix (shpool--project-prefix)))
       (shpool (shpool--read-name (format "Shell (%s): " prefix) nil prefix))
     (call-interactively #'shpool)))
 
@@ -432,7 +428,7 @@ The shell keeps running, but the old buffer's scrollback is discarded."
   (interactive (list (shpool--read-name "Kill shell: " t)))
   (call-process shpool-program nil nil nil "kill" name)
   (remhash name shpool--agent-states)
-  (when-let ((buf (get-buffer (shpool--buffer-name name))))
+  (when-let* ((buf (get-buffer (shpool--buffer-name name))))
     (let ((kill-buffer-query-functions nil))
       (kill-buffer buf))))
 

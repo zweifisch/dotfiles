@@ -1,4 +1,4 @@
-;;; ob-mathomatic.el --- Org-babel functions for mathomatic evaluation
+;;; ob-mathomatic.el --- Org-babel functions for mathomatic evaluation  -*- lexical-binding: nil; -*-
 
 ;; Copyright (C) 2009-2014  Free Software Foundation, Inc.
 

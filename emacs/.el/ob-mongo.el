@@ -1,3 +1,4 @@
+;;; ob-mongo.el  -*- lexical-binding: nil; -*-
 (require 'org)
 (require 'ob)
 

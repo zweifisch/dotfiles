@@ -1,3 +1,4 @@
+;;; ob-racket.el  -*- lexical-binding: nil; -*-
 (require 'org)
 (require 'ob)
 

@@ -1,3 +1,4 @@
+;;; eww-conf.el  -*- lexical-binding: nil; -*-
 
 (defun oww-down (arg)
   (interactive "p")

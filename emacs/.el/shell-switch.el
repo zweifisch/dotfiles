@@ -1,3 +1,4 @@
+;;; shell-switch.el  -*- lexical-binding: t; -*-
 
 (defun shell-switch-eshell-here ()
   "Opens up a new shell in the directory associated with the
@@ -38,36 +39,21 @@ directory to make multiple shell windows easier."
    (eq 'eshell-mode
        (with-current-buffer buffer major-mode))))
 
-(defun shell-buffer-names-in-project ()
-  (->> (projectile-project-buffer-names)
-       (-filter 'shell-switch-is-shell)))
+(defun shell-buffer-names (&optional buffers)
+  (mapcar #'buffer-name (seq-filter #'shell-switch-is-shell (or buffers (buffer-list)))))
 
 (defun switch-to-shell-in-project ()
   (interactive)
-  (let ((shell-buffers (shell-buffer-names-in-project)))
-    (cond (shell-buffers
-           (if (= 1 (length shell-buffers))
-               (switch-to-buffer (car shell-buffers))
-             (helm :sources '((name . "shell")
-                              (candidates . shell-buffer-names-in-project)
-                              (action . (lambda (candidate)
-                                          (switch-to-buffer candidate)))))))
-          (t (projectile-with-default-dir
-                 (projectile-project-root)
-               ;; (multi-term)
-               ;; (shell-switch-eshell-here)
-               (shell-switch-vterm-here))))))
-
-(defun shell-buffer-names ()
-  (->> (buffer-list)
-       (-filter 'shell-switch-is-shell)
-       (-map 'buffer-name)))
+  (let* ((project (project-current t))
+         (default-directory (project-root project))
+         (buffers (seq-filter #'shell-switch-is-shell (project-buffers project))))
+    (pcase buffers
+      ('nil (shell-switch-vterm-here))
+      (`(,only) (switch-to-buffer only))
+      (_ (switch-to-buffer (completing-read "Shell: " (mapcar #'buffer-name buffers) nil t))))))
 
 (defun switch-to-shell ()
   (interactive)
-  (helm :sources '((name . "shell")
-                   (candidates . shell-buffer-names)
-                   (action . (lambda (candidate)
-                               (switch-to-buffer candidate))))))
+  (switch-to-buffer (completing-read "Shell: " (shell-buffer-names) nil t)))
 
 (provide 'shell-switch)
