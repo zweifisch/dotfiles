@@ -154,4 +154,11 @@ if [[ -o zle && -t 0 ]]; then
 fi
 
 (( $+commands[mise] )) && eval "$(mise activate zsh)"
+
+# Vterm appends its directory marker to the fully configured Zsh prompt.
+if [[ $INSIDE_EMACS == vterm && -n $EMACS_VTERM_PATH &&
+      -r "$EMACS_VTERM_PATH/etc/emacs-vterm-zsh.sh" ]]; then
+    source "$EMACS_VTERM_PATH/etc/emacs-vterm-zsh.sh"
+fi
+
 source ~/.zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh

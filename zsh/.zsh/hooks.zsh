@@ -32,7 +32,7 @@ _zf_env_chpwd() {
 }
 
 _zf_emacs_chpwd() {
-    if [[ -n $INSIDE_EMACS ]]; then
+    if [[ -n $INSIDE_EMACS && $INSIDE_EMACS != vterm ]]; then
         printf '\033AnSiTc %s\n' "$PWD"
     fi
     return 0

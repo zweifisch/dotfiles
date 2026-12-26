@@ -1,1 +1,3 @@
 prompt_prefix = ""
+# Keep shpool's defaults and pass vterm's shell integration to new sessions.
+forward_env = ["TERM", "DISPLAY", "LANG", "SSH_AUTH_SOCK", "INSIDE_EMACS", "EMACS_VTERM_PATH"]

@@ -141,7 +141,7 @@ then it takes a second \\[keyboard-quit] to abort the minibuffer."
 (global-set-key (kbd "C-a H") 'winner-undo)
 (global-set-key (kbd "C-a L") 'winner-redo)
 (global-set-key (kbd "C-a =") 'balance-windows)
-(global-set-key (kbd "C-a f") 'switch-window)
+(global-set-key (kbd "C-a f") #'find-file-other-window)
 
 ; recentf
 (recentf-mode 1)

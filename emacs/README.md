@@ -10,6 +10,8 @@ Keep .emacs.d/elpa, tree-sitter binaries and custom.el machine-local.
 | --- | --- |
 | C-s | Search lines with Consult |
 | C-x b | Switch buffers |
+| C-x C-f / C-x 4 f | Open a file in this window / another window |
+| C-a f | Open a file in another window, starting in the shell's working directory when in vterm |
 | C-. | Run an Embark action |
 | Visual RET | Paste and execute the selection in a visible vterm on this frame. Choose a target if several are visible. |
 | \| f / \| F | Find a project file / any file |

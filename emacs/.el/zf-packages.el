@@ -385,8 +385,6 @@
 (add-hook 'clojure-mode-hook #'aggressive-indent-mode)
 ;; (add-hook 'scheme-mode-hook #'aggressive-indent-mode)
 
-(global-set-key (kbd "C-x C-f") 'dictionary-lookup-definition)
-
 (use-package sx :ensure t :defer t)
 
 (use-package foreman-mode :ensure t)
